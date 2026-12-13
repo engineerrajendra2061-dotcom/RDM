@@ -1,0 +1,14 @@
+Package: rdm
+Version: @VERSION@
+Section: net
+Priority: optional
+Architecture: amd64
+Maintainer: RDM Project <maintainers@rdm-project.org>
+Homepage: https://github.com/rdm-project/rdm
+Depends: libc6 (>= 2.36), libstdc++6 (>= 12), libqt6core6 | libqt6core6t64, libqt6gui6 | libqt6gui6t64, libqt6widgets6 | libqt6widgets6t64, libqt6svg6, libcurl4 | libcurl4t64, libsqlite3-0, libssl3 | libssl3t64
+Recommends: ca-certificates, xdg-utils
+Description: RDM — Rapid Download Manager
+ Universal native C++20/Qt 6 desktop download manager featuring dynamic
+ segmented HTTP/HTTPS downloads, pause and resume persistence across restarts,
+ SHA-256 verification, scheduling, HLS/DASH open-stream inspection, and
+ Chrome/Edge/Firefox native messaging browser integration.

@@ -9,7 +9,9 @@ import {
   FileText,
   Film,
   Folder,
+  Globe,
   Image,
+  Info,
   Layers,
   Music,
   Package,
@@ -21,7 +23,7 @@ import {
 import type { DownloadItem, FileCategory } from '../../rdm/types';
 import { ALL_CATEGORIES } from '../../rdm/fileCategorizer';
 
-export type NavSection = 'downloads' | 'media' | 'scheduler' | 'settings';
+export type NavSection = 'downloads' | 'media' | 'scheduler' | 'browsers' | 'settings';
 export type StatusFilter = 'all' | 'active' | 'queued' | 'completed' | 'paused' | 'failed';
 
 interface SidebarProps {
@@ -33,6 +35,7 @@ interface SidebarProps {
   onCloseMobile: () => void;
   onSelectDownloads: (status: StatusFilter, category: FileCategory | 'all') => void;
   onSelectSection: (section: NavSection) => void;
+  onOpenAbout: () => void;
 }
 
 const CATEGORY_ICONS: Record<FileCategory, React.FC<{ className?: string }>> = {
@@ -55,6 +58,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile,
   onSelectDownloads,
   onSelectSection,
+  onOpenAbout,
 }) => {
   const counts = {
     all: downloads.length,
@@ -96,6 +100,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   }> = [
     { id: 'media', label: 'Media Inspector', icon: Radio },
     { id: 'scheduler', label: 'Scheduler', icon: CalendarClock },
+    { id: 'browsers', label: 'Browser Extensions', icon: Globe },
     { id: 'settings', label: 'Settings', icon: Settings },
   ];
 
@@ -241,6 +246,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
         </div>
       </nav>
+
+      {/* Footer About trigger */}
+      <div className="border-t border-slate-200 p-3 dark:border-slate-800">
+        <button
+          type="button"
+          onClick={() => {
+            onOpenAbout();
+            onCloseMobile();
+          }}
+          className="flex w-full items-center justify-between rounded-md px-2.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800/70 dark:hover:text-slate-100 transition-colors"
+        >
+          <span className="flex items-center gap-2">
+            <Info className="h-3.5 w-3.5 shrink-0 opacity-80" />
+            <span>About RDM</span>
+          </span>
+          <span className="font-mono text-[11px] text-slate-400 dark:text-slate-500">v0.1.0</span>
+        </button>
+      </div>
     </aside>
   );
 

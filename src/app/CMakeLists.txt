@@ -1,12 +1,26 @@
-add_executable(rdm
+set(RDM_APP_SOURCES
     main.cpp
 )
+
+if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/packaging/windows/rdm.rc")
+    list(APPEND RDM_APP_SOURCES "${CMAKE_SOURCE_DIR}/packaging/windows/rdm.rc")
+endif()
+
+add_executable(rdm ${RDM_APP_SOURCES})
 
 target_link_libraries(rdm
     PRIVATE
         rdm::core
         rdm::security
         rdm::platform
+        rdm::networking
+        rdm::downloads
+        rdm::engine
+        rdm::database
+        rdm::queue
+        rdm::scheduler
+        rdm::media
+        rdm::browser
 )
 
 if(RDM_BUILD_UI)
@@ -18,6 +32,7 @@ if(RDM_BUILD_UI)
     target_compile_definitions(rdm PRIVATE RDM_WITH_UI=1)
     target_link_libraries(rdm
         PRIVATE
+            rdm::ui
             Qt6::Widgets
             Qt6::Svg
     )

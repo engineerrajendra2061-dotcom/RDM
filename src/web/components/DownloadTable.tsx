@@ -240,6 +240,7 @@ export const DownloadTable: React.FC<DownloadTableProps> = ({
             <th className="px-3 py-2.5 text-right w-28">Speed</th>
             <th className="px-3 py-2.5 text-right w-20">ETA</th>
             <th className="px-3 py-2.5 w-36">Status</th>
+            <th className="hidden xl:table-cell px-3 py-2.5 text-right w-28">Date</th>
             <th className="py-2.5 pl-3 pr-4 text-right w-36">Actions</th>
           </tr>
         </thead>
@@ -347,6 +348,14 @@ export const DownloadTable: React.FC<DownloadTableProps> = ({
                     <StatusIcon className="h-3.5 w-3.5 shrink-0" />
                     <span>{meta.label}</span>
                   </span>
+                </td>
+
+                {/* Added Date */}
+                <td className="hidden xl:table-cell px-3 py-3 text-right font-mono text-xs tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                  {new Date(item.createdAt).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                  })}
                 </td>
 
                 {/* Per-row actions */}

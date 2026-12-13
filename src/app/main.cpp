@@ -1,14 +1,22 @@
 #include "rdm/core/logger.hpp"
+#include "rdm/core/settings.hpp"
 #include "rdm/core/version.hpp"
+#include "rdm/database/database_connection.hpp"
+#include "rdm/database/download_repository.hpp"
+#include "rdm/networking/curl_global.hpp"
 #include "rdm/platform/paths.hpp"
+#include "rdm/queue/download_manager.hpp"
+#include "rdm/scheduler/scheduler_service.hpp"
 
 #include <iostream>
 #include <string_view>
 
 #if defined(RDM_WITH_UI)
+#include "ui/themes/theme_manager.hpp"
+#include "ui/windows/main_window.hpp"
+
 #include <QApplication>
-#include <QLabel>
-#include <QMainWindow>
+#include <QMessageBox>
 #endif
 
 namespace {
@@ -24,7 +32,8 @@ void PrintHelp() {
               << "Options:\n"
               << "  --version      Print application version and exit\n"
               << "  --help         Print this help message and exit\n"
-              << "  --check-paths  Print resolved application directories and exit\n";
+              << "  --check-paths  Print resolved application directories and exit\n"
+              << "  --minimized    Start minimized to system tray\n";
 }
 
 void PrintPaths() {
@@ -38,6 +47,7 @@ void PrintPaths() {
 }  // namespace
 
 int main(int argc, char* argv[]) {
+    bool start_minimized_arg = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg(argv[i]);
         if (arg == "--version" || arg == "-v") {
@@ -52,6 +62,9 @@ int main(int argc, char* argv[]) {
             PrintPaths();
             return 0;
         }
+        if (arg == "--minimized") {
+            start_minimized_arg = true;
+        }
     }
 
     const auto dirs = rdm::platform::GetAppDirectories();
@@ -63,31 +76,57 @@ int main(int argc, char* argv[]) {
         "Starting " + std::string(rdm::core::kAppName) + " v" +
             std::string(rdm::core::kAppVersion));
 
+    (void)rdm::networking::CurlGlobalGuard::Instance();
+
+    rdm::core::AppSettings defaults;
+    defaults.default_download_dir = dirs.downloads_dir.string();
+    const auto settings_path = dirs.config_dir / "settings.json";
+    auto settings_res = rdm::core::LoadSettingsFile(settings_path, defaults);
+    rdm::core::AppSettings settings = settings_res.ok() ? settings_res.value() : defaults;
+
+    auto db_res = rdm::database::DatabaseConnection::Open(dirs.data_dir / "rdm.db");
+    if (!db_res.ok()) {
+        std::cerr << "Failed to open SQLite database: " << db_res.error().message << "\n";
+        return 1;
+    }
+
+    rdm::database::DownloadRepository repository(db_res.value());
+    rdm::queue::DownloadManager manager(repository, settings);
+    if (auto init_res = manager.Initialize(); !init_res.ok()) {
+        rdm::core::Logger::Instance().Log(
+            rdm::core::LogLevel::Warning, "app",
+            "DownloadManager recovery warning: " + init_res.error().message);
+    }
+
+    rdm::scheduler::SchedulerService scheduler(repository, manager);
+    scheduler.Start();
+
 #if defined(RDM_WITH_UI)
     QApplication app(argc, argv);
-    QApplication::setApplicationName(QString::fromUtf8(rdm::core::kAppShortName.data(),
-                                                       static_cast<qsizetype>(rdm::core::kAppShortName.size())));
-    QApplication::setApplicationDisplayName(QString::fromUtf8(rdm::core::kAppName.data(),
-                                                              static_cast<qsizetype>(rdm::core::kAppName.size())));
-    QApplication::setApplicationVersion(QString::fromUtf8(rdm::core::kAppVersion.data(),
-                                                          static_cast<qsizetype>(rdm::core::kAppVersion.size())));
+    QApplication::setApplicationName(QString::fromUtf8(
+        rdm::core::kAppShortName.data(), static_cast<qsizetype>(rdm::core::kAppShortName.size())));
+    QApplication::setApplicationDisplayName(QString::fromUtf8(
+        rdm::core::kAppName.data(), static_cast<qsizetype>(rdm::core::kAppName.size())));
+    QApplication::setApplicationVersion(QString::fromUtf8(
+        rdm::core::kAppVersion.data(), static_cast<qsizetype>(rdm::core::kAppVersion.size())));
     QApplication::setOrganizationDomain(QStringLiteral("rdm.org"));
 
-    QMainWindow main_window;
-    main_window.setWindowTitle(QApplication::applicationDisplayName());
-    main_window.resize(1120, 720);
+    rdm::ui::ThemeManager::ApplyTheme(app, settings.theme_mode);
 
-    auto* status_banner = new QLabel(
-        QStringLiteral("RDM — Rapid Download Manager (Foundation Build v%1)")
-            .arg(QApplication::applicationVersion()),
-        &main_window);
-    status_banner->setAlignment(Qt::AlignCenter);
-    main_window.setCentralWidget(status_banner);
-    main_window.show();
+    rdm::ui::MainWindow main_window(repository, manager, scheduler, settings, settings_path);
+    if (!start_minimized_arg && !settings.start_minimized) {
+        main_window.show();
+    }
 
-    return QApplication::exec();
+    const int rc = QApplication::exec();
+    scheduler.Stop();
+    manager.Shutdown();
+    return rc;
 #else
+    (void)start_minimized_arg;
     std::cout << "RDM built in headless mode (RDM_BUILD_UI=OFF). Use --help for options.\n";
+    scheduler.Stop();
+    manager.Shutdown();
     return 0;
 #endif
 }

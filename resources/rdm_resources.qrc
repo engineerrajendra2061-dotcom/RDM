@@ -1,0 +1,7 @@
+<RCC>
+  <qresource prefix="/">
+    <file>icons/rdm.svg</file>
+    <file>themes/dark.qss</file>
+    <file>themes/light.qss</file>
+  </qresource>
+</RCC>

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Save } from 'lucide-react';
 import type { AppSettings, OverwritePolicy, ProxyMode, ThemeMode } from '../../rdm/types';
+import { ALL_CATEGORIES } from '../../rdm/fileCategorizer';
 import { updateSettings } from '../api';
 
 interface SettingsViewProps {
@@ -153,6 +154,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, onSaved })
           />
           <span>Organize downloads into category subfolders (Documents, Videos, Archives, Programs, etc.)</span>
         </label>
+
+        {draft.organizeByCategory && (
+          <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-200 pt-4 sm:grid-cols-4 dark:border-slate-800">
+            {ALL_CATEGORIES.map((cat) => (
+              <div key={cat}>
+                <label
+                  htmlFor={`set-cat-${cat}`}
+                  className="block text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                >
+                  {cat}
+                </label>
+                <input
+                  id={`set-cat-${cat}`}
+                  type="text"
+                  value={draft.categoryFolders?.[cat] ?? cat}
+                  onChange={(e) =>
+                    setDraft({
+                      ...draft,
+                      categoryFolders: {
+                        ...draft.categoryFolders,
+                        [cat]: e.target.value,
+                      },
+                    })
+                  }
+                  className="mt-1 w-full rounded-md border border-slate-300 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                />
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Network & Appearance */}
@@ -222,6 +253,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ settings, onSaved })
               <option value="system">Match System</option>
             </select>
           </div>
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-6 border-t border-slate-200 pt-4 dark:border-slate-800">
+          <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={draft.monitorClipboard}
+              onChange={(e) => setDraft({ ...draft, monitorClipboard: e.target.checked })}
+              className="rounded border-slate-300 accent-blue-600"
+            />
+            <span>Monitor clipboard for downloadable URLs</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={draft.showNotifications}
+              onChange={(e) => setDraft({ ...draft, showNotifications: e.target.checked })}
+              className="rounded border-slate-300 accent-blue-600"
+            />
+            <span>Record completion and schedule notifications</span>
+          </label>
         </div>
       </section>
 

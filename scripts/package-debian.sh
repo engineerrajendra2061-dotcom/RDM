@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+VERSION="${1:-0.1.0}"
+PRESET="${2:-linux-release}"
+SKIP_TESTS="${SKIP_TESTS:-0}"
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_DIR="${REPO_ROOT}/build/${PRESET}"
+STAGE_DIR="${REPO_ROOT}/build/deb-staging"
+DIST_DIR="${REPO_ROOT}/dist"
+OUT_DEB="${DIST_DIR}/RDM-amd64.deb"
+
+echo "==> Configuring CMake preset: ${PRESET}"
+cmake --preset "${PRESET}" -S "${REPO_ROOT}"
+
+echo "==> Building RDM ${VERSION}"
+cmake --build --preset "${PRESET}" --parallel
+
+if [[ "${SKIP_TESTS}" != "1" ]]; then
+    echo "==> Running CTest suite"
+    ctest --preset "${PRESET}" --output-on-failure
+fi
+
+echo "==> Staging Debian package hierarchy in ${STAGE_DIR}"
+rm -rf "${STAGE_DIR}"
+mkdir -p "${STAGE_DIR}/DEBIAN" "${DIST_DIR}"
+
+DESTDIR="${STAGE_DIR}" cmake --install "${BUILD_DIR}" --prefix /usr
+
+# Install native messaging manifests for system-wide Linux Chrome, Chromium, Edge, and Firefox
+mkdir -p \
+    "${STAGE_DIR}/etc/opt/chrome/native-messaging-hosts" \
+    "${STAGE_DIR}/etc/chromium/native-messaging-hosts" \
+    "${STAGE_DIR}/etc/opt/edge/native-messaging-hosts" \
+    "${STAGE_DIR}/usr/lib/mozilla/native-messaging-hosts"
+
+cat > "${STAGE_DIR}/etc/opt/chrome/native-messaging-hosts/org.rdm.native_host.json" <<'EOF'
+{
+  "name": "org.rdm.native_host",
+  "description": "RDM Rapid Download Manager Native Messaging Host",
+  "path": "/usr/bin/rdm-native-host",
+  "type": "stdio",
+  "allowed_origins": [
+    "chrome-extension://rdmextensionidplaceholder0000000/"
+  ]
+}
+EOF
+cp "${STAGE_DIR}/etc/opt/chrome/native-messaging-hosts/org.rdm.native_host.json" \
+   "${STAGE_DIR}/etc/chromium/native-messaging-hosts/org.rdm.native_host.json"
+cp "${STAGE_DIR}/etc/opt/chrome/native-messaging-hosts/org.rdm.native_host.json" \
+   "${STAGE_DIR}/etc/opt/edge/native-messaging-hosts/org.rdm.native_host.json"
+
+cat > "${STAGE_DIR}/usr/lib/mozilla/native-messaging-hosts/org.rdm.native_host.json" <<'EOF'
+{
+  "name": "org.rdm.native_host",
+  "description": "RDM Rapid Download Manager Native Messaging Host",
+  "path": "/usr/bin/rdm-native-host",
+  "type": "stdio",
+  "allowed_extensions": [
+    "rdm-extension@rdm.org"
+  ]
+}
+EOF
+
+# Render DEBIAN/control and maintainer scripts
+sed "s/@VERSION@/${VERSION}/g" "${REPO_ROOT}/packaging/debian/control.in" > "${STAGE_DIR}/DEBIAN/control"
+cp "${REPO_ROOT}/packaging/debian/postinst" "${STAGE_DIR}/DEBIAN/postinst"
+cp "${REPO_ROOT}/packaging/debian/postrm" "${STAGE_DIR}/DEBIAN/postrm"
+chmod 0755 "${STAGE_DIR}/DEBIAN/postinst" "${STAGE_DIR}/DEBIAN/postrm"
+
+# Compute Installed-Size in KiB
+INSTALLED_SIZE="$(du -sk "${STAGE_DIR}/usr" "${STAGE_DIR}/etc" 2>/dev/null | awk '{sum += $1} END {print sum}')"
+echo "Installed-Size: ${INSTALLED_SIZE}" >> "${STAGE_DIR}/DEBIAN/control"
+
+echo "==> Building ${OUT_DEB}"
+dpkg-deb --root-owner-group --build "${STAGE_DIR}" "${OUT_DEB}"
+
+echo "==> Verifying package metadata and contents"
+dpkg-deb --info "${OUT_DEB}"
+dpkg-deb --contents "${OUT_DEB}"
+
+echo "==> Packaged successfully: ${OUT_DEB}"

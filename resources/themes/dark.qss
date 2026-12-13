@@ -1,0 +1,121 @@
+/* RDM — Rapid Download Manager (Fluent-Inspired Dark Theme) */
+QMainWindow, QDialog {
+    background-color: #0B1120;
+    color: #F1F5F9;
+    font-family: "Segoe UI", "Noto Sans", sans-serif;
+    font-size: 13px;
+}
+
+QToolBar {
+    background-color: #0F172A;
+    border-bottom: 1px solid #1E293B;
+    spacing: 8px;
+    padding: 6px 10px;
+}
+
+QToolButton, QPushButton {
+    background-color: #1E293B;
+    color: #F8FAFC;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-weight: 500;
+}
+
+QToolButton:hover, QPushButton:hover {
+    background-color: #334155;
+    border-color: #475569;
+}
+
+QPushButton#primaryButton {
+    background-color: #2563EB;
+    border-color: #2563EB;
+    color: #FFFFFF;
+}
+
+QPushButton#primaryButton:hover {
+    background-color: #1D4ED8;
+}
+
+QListWidget#sidebarNav {
+    background-color: #0F172A;
+    border-right: 1px solid #1E293B;
+    padding: 8px 6px;
+    outline: none;
+}
+
+QListWidget#sidebarNav::item {
+    padding: 7px 10px;
+    border-radius: 6px;
+    color: #CBD5E1;
+}
+
+QListWidget#sidebarNav::item:selected {
+    background-color: rgba(37, 99, 235, 0.22);
+    color: #93C5FD;
+    font-weight: 600;
+}
+
+QListWidget#sidebarNav::item:hover:!selected {
+    background-color: #1E293B;
+}
+
+QTableView {
+    background-color: #0F172A;
+    alternate-background-color: #111827;
+    color: #F1F5F9;
+    gridline-color: #1E293B;
+    border: 1px solid #1E293B;
+    border-radius: 6px;
+    selection-background-color: rgba(37, 99, 235, 0.28);
+    selection-color: #FFFFFF;
+}
+
+QHeaderView::section {
+    background-color: #0B1120;
+    color: #94A3B8;
+    border: none;
+    border-bottom: 1px solid #1E293B;
+    padding: 6px 10px;
+    font-weight: 600;
+    font-size: 12px;
+}
+
+QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QComboBox, QDateTimeEdit {
+    background-color: #020617;
+    color: #F8FAFC;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 6px 8px;
+}
+
+QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus, QSpinBox:focus, QComboBox:focus {
+    border-color: #3B82F6;
+}
+
+QStatusBar {
+    background-color: #0F172A;
+    color: #94A3B8;
+    border-top: 1px solid #1E293B;
+}
+
+QTabWidget::pane {
+    border: 1px solid #1E293B;
+    border-radius: 6px;
+    background-color: #0F172A;
+}
+
+QTabBar::tab {
+    background-color: #0B1120;
+    color: #94A3B8;
+    padding: 7px 14px;
+    border-top-left-radius: 6px;
+    border-top-right-radius: 6px;
+}
+
+QTabBar::tab:selected {
+    background-color: #0F172A;
+    color: #F8FAFC;
+    border: 1px solid #1E293B;
+    border-bottom: none;
+}

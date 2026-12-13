@@ -1,0 +1,79 @@
+name: RDM CI & Release Packaging
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  debian-matrix:
+    name: Debian ${{ matrix.distro }} (Build, Sanitizer Tests & .deb)
+    runs-on: ubuntu-latest
+    container:
+      image: debian:${{ matrix.distro }}
+    strategy:
+      fail-fast: false
+      matrix:
+        distro: [ "12", "13" ]
+    steps:
+      - name: Install native toolchain and Qt 6 / libcurl / SQLite3 / GTest
+        run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates git build-essential cmake ninja-build pkg-config \
+            qt6-base-dev libqt6svg6-dev libcurl4-openssl-dev libssl-dev \
+            libsqlite3-dev libgtest-dev dpkg-dev clang-tidy
+
+      - uses: actions/checkout@v4
+
+      - name: Configure and run ASan/UBSan test suite
+        run: |
+          cmake --preset linux-asan
+          cmake --build --preset linux-asan --parallel
+          ctest --preset linux-asan --output-on-failure
+
+      - name: Build release and package RDM-amd64.deb
+        run: |
+          chmod +x scripts/package-debian.sh
+          ./scripts/package-debian.sh 0.1.0 linux-release
+
+      - name: Upload Debian package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RDM-amd64-debian-${{ matrix.distro }}
+          path: dist/RDM-amd64.deb
+
+  windows-release:
+    name: Windows x64 (MSVC, Qt 6, CTest & RDM-Setup.exe)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Qt 6
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.7.2"
+          modules: "qtsvg"
+
+      - name: Install native dependencies via vcpkg
+        shell: pwsh
+        run: |
+          vcpkg install curl:x64-windows openssl:x64-windows sqlite3:x64-windows gtest:x64-windows
+
+      - name: Install NSIS
+        shell: pwsh
+        run: choco install nsis -y
+
+      - name: Configure, test, and package RDM-Setup.exe
+        shell: pwsh
+        run: |
+          $env:CMAKE_TOOLCHAIN_FILE = "$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake"
+          .\scripts\package-windows.ps1 -Version 0.1.0 -Preset windows-release
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: RDM-Setup-win64
+          path: dist/RDM-Setup.exe

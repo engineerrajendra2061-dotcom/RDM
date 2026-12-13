@@ -1,13 +1,20 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, Search, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, ClipboardPaste, Loader2, Search, X } from 'lucide-react';
 import type { ProbeResult } from '../../rdm/types';
 import { formatBytes } from '../../rdm/formatting';
 import type { TestAssetSummary } from '../api';
-import { createBatchDownloads, createDownload, probeUrl } from '../api';
+import {
+  createBatchDownloads,
+  createDownload,
+  DuplicateDownloadError,
+  probeUrl,
+} from '../api';
 
 interface AddDownloadModalProps {
   defaultConnections: number;
   testAssets: TestAssetSummary[];
+  initialMode?: 'single' | 'batch';
+  initialUrl?: string;
   onClose: () => void;
   onAdded: (message: string, selectId?: string) => void;
 }
@@ -15,11 +22,13 @@ interface AddDownloadModalProps {
 export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
   defaultConnections,
   testAssets,
+  initialMode = 'single',
+  initialUrl = '',
   onClose,
   onAdded,
 }) => {
-  const [mode, setMode] = useState<'single' | 'batch'>('single');
-  const [url, setUrl] = useState('');
+  const [mode, setMode] = useState<'single' | 'batch'>(initialMode);
+  const [url, setUrl] = useState(initialUrl);
   const [filename, setFilename] = useState('');
   const [connections, setConnections] = useState(defaultConnections);
   const [expectedSha256, setExpectedSha256] = useState('');
@@ -28,6 +37,7 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
   const [probing, setProbing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [probeResult, setProbeResult] = useState<ProbeResult | null>(null);
+  const [duplicateNotice, setDuplicateNotice] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const [batchText, setBatchText] = useState('');
@@ -64,13 +74,13 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
     void handleProbe(asset.url);
   };
 
-  const handleSubmitSingle = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitSingle = async (allowDuplicate: boolean) => {
     if (!url.trim()) {
       setError('Download URL is required.');
       return;
     }
     setError('');
+    setDuplicateNotice(null);
     setSubmitting(true);
     try {
       const limitKib = Math.max(0, Number.parseInt(speedLimitKib, 10) || 0);
@@ -87,6 +97,7 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
         expectedSha256: expectedSha256.trim() || undefined,
         speedLimitBps: limitKib * 1024,
         startImmediately,
+        allowDuplicate,
       });
       onAdded(
         startImmediately
@@ -96,9 +107,32 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
       );
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to add download.');
+      if (err instanceof DuplicateDownloadError) {
+        setDuplicateNotice(err.message);
+      } else {
+        setError(err instanceof Error ? err.message : 'Failed to add download.');
+      }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSubmitSingle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await submitSingle(false);
+  };
+
+  const handlePasteClipboard = async () => {
+    try {
+      const text = (await navigator.clipboard.readText()).trim();
+      if (text) {
+        setUrl(text);
+        setProbeResult(null);
+        setDuplicateNotice(null);
+        setError('');
+      }
+    } catch {
+      setError('Clipboard read permission was not granted by the browser.');
     }
   };
 
@@ -205,10 +239,20 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
                   onChange={(e) => {
                     setUrl(e.target.value);
                     setProbeResult(null);
+                    setDuplicateNotice(null);
                   }}
                   placeholder="https://example.com/archive.tar.gz"
                   className="flex-1 rounded-md border border-slate-300 bg-white px-3 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
+                <button
+                  type="button"
+                  onClick={handlePasteClipboard}
+                  title="Paste URL from clipboard"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700 whitespace-nowrap shrink-0"
+                >
+                  <ClipboardPaste className="h-3.5 w-3.5" />
+                  Paste
+                </button>
                 <button
                   type="button"
                   onClick={() => handleProbe()}
@@ -350,6 +394,23 @@ export const AddDownloadModal: React.FC<AddDownloadModalProps> = ({
               />
               <span>Start transfer immediately</span>
             </label>
+
+            {duplicateNotice && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/40 dark:text-amber-200">
+                <span className="flex items-center gap-1.5">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  <span>{duplicateNotice}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => submitSingle(true)}
+                  disabled={submitting}
+                  className="rounded bg-amber-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-amber-700 whitespace-nowrap"
+                >
+                  Download Anyway
+                </button>
+              </div>
+            )}
 
             {error && (
               <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">

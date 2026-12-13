@@ -74,6 +74,7 @@ export interface ProxySettings {
 export interface AppSettings {
   defaultDownloadDir: string;
   organizeByCategory: boolean;
+  categoryFolders: Record<FileCategory, string>;
   maxSimultaneousDownloads: number;
   defaultConnections: number;
   globalSpeedLimitBps: number;
@@ -86,6 +87,23 @@ export interface AppSettings {
   connectTimeoutSeconds: number;
   userAgent: string;
   proxy: ProxySettings;
+}
+
+export interface NotificationItem {
+  id: string;
+  kind: 'completed' | 'failed' | 'schedule' | 'info';
+  title: string;
+  detail: string;
+  timestamp: number;
+}
+
+export interface BrowserManifestEntry {
+  browser: 'chrome' | 'edge' | 'firefox';
+  label: string;
+  extensionDir: string;
+  linuxManifestPath: string;
+  windowsRegistryKey: string;
+  manifestJson: Record<string, unknown>;
 }
 
 export type ScheduleAction = 'start_queue' | 'pause_all' | 'start_download';
@@ -156,9 +174,21 @@ export interface DownloadStatistics {
   aggregateSpeedBps: number;
 }
 
+export const DEFAULT_CATEGORY_FOLDERS: Record<FileCategory, string> = {
+  Documents: 'Documents',
+  Videos: 'Videos',
+  Music: 'Music',
+  Programs: 'Programs',
+  Archives: 'Archives',
+  Images: 'Images',
+  Development: 'Development',
+  Other: 'Other',
+};
+
 export const DEFAULT_SETTINGS: AppSettings = {
   defaultDownloadDir: '~/Downloads/RDM',
   organizeByCategory: true,
+  categoryFolders: { ...DEFAULT_CATEGORY_FOLDERS },
   maxSimultaneousDownloads: 3,
   defaultConnections: 8,
   globalSpeedLimitBps: 0,

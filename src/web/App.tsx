@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
   Download,
+  ListPlus,
   Menu,
   Moon,
   Pause,
@@ -16,6 +18,7 @@ import type {
   DownloadItem,
   DownloadStatistics,
   FileCategory,
+  NotificationItem,
   ScheduleRecord,
 } from '../rdm/types';
 import { DEFAULT_SETTINGS } from '../rdm/types';
@@ -23,10 +26,12 @@ import { formatBytes, formatSpeed } from '../rdm/formatting';
 import type { TestAssetSummary } from './api';
 import {
   bulkQueueAction,
+  clearNotifications,
   deleteDownload,
   downloadAction,
   fetchAppState,
   importHistoryJson,
+  updateDownload,
   updateSettings,
 } from './api';
 import { Sidebar, type NavSection, type StatusFilter } from './components/Sidebar';
@@ -35,7 +40,9 @@ import { SegmentInspector } from './components/SegmentInspector';
 import { AddDownloadModal } from './components/AddDownloadModal';
 import { MediaInspectorView } from './components/MediaInspectorView';
 import { SchedulerView } from './components/SchedulerView';
+import { BrowserIntegrationView } from './components/BrowserIntegrationView';
 import { SettingsView } from './components/SettingsView';
+import { AboutModal } from './components/AboutModal';
 
 const EMPTY_STATS: DownloadStatistics = {
   totalCount: 0,
@@ -53,6 +60,7 @@ export const App: React.FC = () => {
   const [schedules, setSchedules] = useState<ScheduleRecord[]>([]);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [stats, setStats] = useState<DownloadStatistics>(EMPTY_STATS);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [testAssets, setTestAssets] = useState<TestAssetSummary[]>([]);
 
   const [section, setSection] = useState<NavSection>('downloads');
@@ -60,10 +68,20 @@ export const App: React.FC = () => {
   const [categoryFilter, setCategoryFilter] = useState<FileCategory | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [showAddModal, setShowAddModal] = useState(false);
+  const [addModalState, setAddModalState] = useState<{
+    open: boolean;
+    mode: 'single' | 'batch';
+    initialUrl: string;
+  }>({ open: false, mode: 'single', initialUrl: '' });
+  const [showAboutModal, setShowAboutModal] = useState(false);
+  const [showNotifMenu, setShowNotifMenu] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [initialLoaded, setInitialLoaded] = useState(false);
+  const [isOnline, setIsOnline] = useState<boolean>(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
 
   const importInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -77,6 +95,17 @@ export const App: React.FC = () => {
     return () => clearTimeout(t);
   }, [notice]);
 
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
   const refreshState = useCallback(async () => {
     try {
       const state = await fetchAppState();
@@ -84,6 +113,7 @@ export const App: React.FC = () => {
       setSchedules(state.schedules);
       setSettings(state.settings);
       setStats(state.stats);
+      setNotifications(state.notifications || []);
       setTestAssets(state.testAssets);
       setInitialLoaded(true);
     } catch {
@@ -91,7 +121,6 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  // Poll rapidly while any download is active, slowly when idle
   useEffect(() => {
     void refreshState();
   }, [refreshState]);
@@ -104,7 +133,6 @@ export const App: React.FC = () => {
     return () => clearInterval(timer);
   }, [stats.activeCount, refreshState]);
 
-  // Apply theme class to <html>
   const isDark = useMemo(() => {
     if (settings.themeMode === 'dark') return true;
     if (settings.themeMode === 'light') return false;
@@ -158,6 +186,7 @@ export const App: React.FC = () => {
   const sectionTitle = useMemo(() => {
     if (section === 'media') return 'Media Inspector';
     if (section === 'scheduler') return 'Scheduler';
+    if (section === 'browsers') return 'Browser Extensions';
     if (section === 'settings') return 'Settings';
     if (categoryFilter !== 'all') return `Downloads / ${categoryFilter}`;
     if (statusFilter === 'active') return 'Downloading';
@@ -177,6 +206,19 @@ export const App: React.FC = () => {
       await refreshState();
     } catch (err) {
       showNotice(err instanceof Error ? err.message : 'Action failed.');
+    }
+  };
+
+  const handleUpdateDownload = async (
+    id: string,
+    patch: { priority?: number; speedLimitBps?: number }
+  ) => {
+    try {
+      await updateDownload(id, patch);
+      await refreshState();
+      showNotice('Updated download transfer settings.');
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : 'Failed to update download.');
     }
   };
 
@@ -219,8 +261,51 @@ export const App: React.FC = () => {
     }
   };
 
+  const handleClearNotifications = async () => {
+    try {
+      await clearNotifications();
+      setNotifications([]);
+      setShowNotifMenu(false);
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleDropUrl = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setDragActive(false);
+    const uri = e.dataTransfer.getData('text/uri-list') || e.dataTransfer.getData('text/plain');
+    const firstUrl = uri
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.startsWith('http://') || l.startsWith('https://'));
+    if (firstUrl) {
+      setAddModalState({ open: true, mode: 'single', initialUrl: firstUrl });
+    }
+  };
+
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-slate-50 text-slate-900 dark:bg-[#0B1120] dark:text-slate-100">
+    <div
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('text/uri-list') || e.dataTransfer.types.includes('text/plain')) {
+          e.preventDefault();
+          if (!dragActive) setDragActive(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setDragActive(false);
+      }}
+      onDrop={handleDropUrl}
+      className="relative flex h-screen w-full overflow-hidden bg-slate-50 text-slate-900 dark:bg-[#0B1120] dark:text-slate-100"
+    >
+      {dragActive && (
+        <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-blue-950/70 p-6">
+          <div className="rounded-lg border-2 border-dashed border-blue-400 bg-slate-900/90 px-8 py-6 text-center text-sm font-medium text-white">
+            Drop an HTTP or HTTPS URL anywhere to add it to RDM
+          </div>
+        </div>
+      )}
+
       <Sidebar
         section={section}
         statusFilter={statusFilter}
@@ -234,11 +319,12 @@ export const App: React.FC = () => {
           setCategoryFilter(cat);
         }}
         onSelectSection={(sec) => setSection(sec)}
+        onOpenAbout={() => setShowAboutModal(true)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Top Bar */}
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6 dark:border-slate-800 dark:bg-[#0F172A]">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 sm:px-6 dark:border-slate-800 dark:bg-[#0F172A]">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -268,6 +354,72 @@ export const App: React.FC = () => {
           )}
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* Notifications Popover */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowNotifMenu((prev) => !prev)}
+                aria-label="Notifications"
+                className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100 transition-colors"
+              >
+                <Bell className="h-4 w-4" />
+                {notifications.length > 0 && (
+                  <span className="font-mono text-[11px] font-semibold tabular-nums text-blue-600 dark:text-blue-400">
+                    {notifications.length}
+                  </span>
+                )}
+              </button>
+
+              {showNotifMenu && (
+                <div
+                  role="region"
+                  aria-label="Notification history"
+                  className="absolute right-0 mt-2 w-80 rounded-lg border border-slate-200 bg-white shadow-lg z-40 dark:border-slate-800 dark:bg-[#0F172A]"
+                >
+                  <div className="flex items-center justify-between border-b border-slate-200 px-3.5 py-2.5 dark:border-slate-800">
+                    <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Notifications
+                    </span>
+                    {notifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearNotifications}
+                        className="text-xs font-medium text-blue-600 hover:underline dark:text-blue-400"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
+                  <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+                    {notifications.length === 0 ? (
+                      <div className="px-3.5 py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+                        No transfer or schedule events yet.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <div key={n.id} className="px-3.5 py-2.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-slate-900 dark:text-slate-100">
+                              {n.title}
+                            </span>
+                            <span className="font-mono text-[11px] tabular-nums text-slate-400">
+                              {new Date(n.timestamp).toLocaleTimeString([], {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 truncate text-slate-500 dark:text-slate-400">
+                            {n.detail}
+                          </p>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               onClick={handleToggleTheme}
@@ -276,9 +428,19 @@ export const App: React.FC = () => {
             >
               {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
             </button>
+
             <button
               type="button"
-              onClick={() => setShowAddModal(true)}
+              onClick={() => setAddModalState({ open: true, mode: 'batch', initialUrl: '' })}
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ListPlus className="h-3.5 w-3.5" />
+              Add Batch
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setAddModalState({ open: true, mode: 'single', initialUrl: '' })}
               className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-medium text-white hover:bg-blue-700 transition-colors whitespace-nowrap shrink-0"
             >
               <Plus className="h-3.5 w-3.5" />
@@ -418,7 +580,9 @@ export const App: React.FC = () => {
                   onResume={(id) => handleRowAction(id, 'resume')}
                   onRetry={(id) => handleRowAction(id, 'retry')}
                   onDelete={handleDelete}
-                  onAddFirst={() => setShowAddModal(true)}
+                  onAddFirst={() =>
+                    setAddModalState({ open: true, mode: 'single', initialUrl: '' })
+                  }
                 />
               )}
 
@@ -428,6 +592,7 @@ export const App: React.FC = () => {
                   item={selectedDownload}
                   onClose={() => setSelectedId(null)}
                   onSplitSegment={(id) => handleRowAction(id, 'split')}
+                  onUpdateDownload={handleUpdateDownload}
                 />
               )}
             </div>
@@ -453,6 +618,22 @@ export const App: React.FC = () => {
             />
           )}
 
+          {section === 'browsers' && (
+            <BrowserIntegrationView
+              testAssets={testAssets}
+              onQueuedUrl={(msg, selectId) => {
+                showNotice(msg);
+                if (selectId) {
+                  setSection('downloads');
+                  setStatusFilter('all');
+                  setCategoryFilter('all');
+                  setSelectedId(selectId);
+                }
+                void refreshState();
+              }}
+            />
+          )}
+
           {section === 'settings' && (
             <SettingsView
               settings={settings}
@@ -463,13 +644,35 @@ export const App: React.FC = () => {
             />
           )}
         </main>
+
+        {/* Bottom Status Bar */}
+        <footer className="flex h-8 shrink-0 items-center justify-between gap-4 border-t border-slate-200 bg-white px-4 text-[11px] text-slate-500 sm:px-6 dark:border-slate-800 dark:bg-[#0F172A] dark:text-slate-400">
+          <div className="flex items-center gap-4 font-mono tabular-nums truncate">
+            <span>Speed: {stats.aggregateSpeedBps > 0 ? formatSpeed(stats.aggregateSpeedBps) : '0 B/s'}</span>
+            <span>Active: {stats.activeCount}</span>
+            <span className="hidden sm:inline">
+              Total Downloaded: {formatBytes(stats.totalBytesCompleted)}
+            </span>
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <span className="hidden md:inline font-mono">
+              Limit:{' '}
+              {settings.globalSpeedLimitBps > 0
+                ? formatSpeed(settings.globalSpeedLimitBps)
+                : 'Unlimited'}
+            </span>
+            <span>{isOnline ? 'Network Online' : 'Network Offline'}</span>
+          </div>
+        </footer>
       </div>
 
-      {showAddModal && (
+      {addModalState.open && (
         <AddDownloadModal
           defaultConnections={settings.defaultConnections}
           testAssets={testAssets}
-          onClose={() => setShowAddModal(false)}
+          initialMode={addModalState.mode}
+          initialUrl={addModalState.initialUrl}
+          onClose={() => setAddModalState({ open: false, mode: 'single', initialUrl: '' })}
           onAdded={(msg, selectId) => {
             showNotice(msg);
             if (selectId) {
@@ -482,6 +685,8 @@ export const App: React.FC = () => {
           }}
         />
       )}
+
+      {showAboutModal && <AboutModal onClose={() => setShowAboutModal(false)} />}
     </div>
   );
 };

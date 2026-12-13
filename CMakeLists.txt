@@ -50,10 +50,36 @@ add_subdirectory(src/queue)
 add_subdirectory(src/scheduler)
 add_subdirectory(src/media)
 add_subdirectory(src/browser)
+if(RDM_BUILD_UI)
+    add_subdirectory(src/ui)
+endif()
 add_subdirectory(src/app)
+
+if(UNIX AND NOT APPLE)
+    install(FILES resources/icons/rdm.svg
+        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps
+        RENAME org.rdm.RapidDownloadManager.svg
+    )
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/debian/org.rdm.RapidDownloadManager.desktop")
+        install(FILES packaging/debian/org.rdm.RapidDownloadManager.desktop
+            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications
+        )
+    endif()
+endif()
+
+install(DIRECTORY extensions/
+    DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/rdm/extensions
+)
 
 if(RDM_BUILD_TESTS)
     enable_testing()
     find_package(GTest REQUIRED)
     add_subdirectory(tests)
 endif()
+
+set(CPACK_PACKAGE_NAME "rdm")
+set(CPACK_PACKAGE_VENDOR "RDM Project")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "RDM — Rapid Download Manager")
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_PACKAGE_CONTACT "maintainers@rdm-project.org")
+include(CPack)

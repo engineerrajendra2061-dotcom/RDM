@@ -1,8 +1,10 @@
 import type {
   AppSettings,
+  BrowserManifestEntry,
   DownloadItem,
   DownloadStatistics,
   MediaInspectResult,
+  NotificationItem,
   ProbeResult,
   ScheduleAction,
   ScheduleRecord,
@@ -23,12 +25,32 @@ export interface AppStateResponse {
   schedules: ScheduleRecord[];
   settings: AppSettings;
   stats: DownloadStatistics;
+  notifications: NotificationItem[];
   testAssets: TestAssetSummary[];
+}
+
+export class DuplicateDownloadError extends Error {
+  existingId: string;
+  existingFilename: string;
+
+  constructor(message: string, existingId: string, existingFilename: string) {
+    super(message);
+    this.name = 'DuplicateDownloadError';
+    this.existingId = existingId;
+    this.existingFilename = existingFilename;
+  }
 }
 
 async function handleJson<T>(resp: Response): Promise<T> {
   const data = await resp.json().catch(() => ({}));
   if (!resp.ok) {
+    if (resp.status === 409 && data.isDuplicate) {
+      throw new DuplicateDownloadError(
+        data.error || 'Duplicate URL detected',
+        data.existingId || '',
+        data.existingFilename || ''
+      );
+    }
     throw new Error(data.error || `Request failed (${resp.status})`);
   }
   return data as T;
@@ -37,6 +59,19 @@ async function handleJson<T>(resp: Response): Promise<T> {
 export async function fetchAppState(): Promise<AppStateResponse> {
   const resp = await fetch('/api/state');
   return handleJson<AppStateResponse>(resp);
+}
+
+export async function clearNotifications(): Promise<void> {
+  const resp = await fetch('/api/notifications/clear', { method: 'POST' });
+  await handleJson(resp);
+}
+
+export async function fetchBrowserManifests(
+  extensionId?: string
+): Promise<{ manifests: BrowserManifestEntry[] }> {
+  const query = extensionId ? `?extensionId=${encodeURIComponent(extensionId)}` : '';
+  const resp = await fetch(`/api/browser/manifests${query}`);
+  return handleJson<{ manifests: BrowserManifestEntry[] }>(resp);
 }
 
 export async function probeUrl(url: string): Promise<ProbeResult> {
@@ -62,11 +97,24 @@ export async function createDownload(payload: {
   speedLimitBps?: number;
   priority?: number;
   startImmediately?: boolean;
+  allowDuplicate?: boolean;
 }): Promise<DownloadItem> {
   const resp = await fetch('/api/downloads', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
+  });
+  return handleJson<DownloadItem>(resp);
+}
+
+export async function updateDownload(
+  id: string,
+  patch: { priority?: number; speedLimitBps?: number }
+): Promise<DownloadItem> {
+  const resp = await fetch(`/api/downloads/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(patch),
   });
   return handleJson<DownloadItem>(resp);
 }

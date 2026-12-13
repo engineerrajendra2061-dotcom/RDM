@@ -7,12 +7,15 @@ import { createServer as createViteServer } from 'vite';
 
 import type {
   AppSettings,
+  BrowserManifestEntry,
   DownloadItem,
   DownloadStatistics,
+  FileCategory,
+  NotificationItem,
   ProbeResult,
   ScheduleRecord,
 } from './src/rdm/types.ts';
-import { DEFAULT_SETTINGS } from './src/rdm/types.ts';
+import { DEFAULT_CATEGORY_FOLDERS, DEFAULT_SETTINGS } from './src/rdm/types.ts';
 import { validateAndParseUrl } from './src/rdm/urlValidator.ts';
 import {
   extractContentDispositionFilename,
@@ -113,6 +116,33 @@ const downloads = new Map<string, DownloadItem>();
 const schedules = new Map<string, ScheduleRecord>();
 const activeControllers = new Map<string, AbortController>();
 const localFiles = new Map<string, string>();
+const notifications: NotificationItem[] = [];
+
+function pushNotification(
+  kind: NotificationItem['kind'],
+  title: string,
+  detail: string
+) {
+  notifications.unshift({
+    id: `notif-${crypto.randomUUID().slice(0, 8)}`,
+    kind,
+    title,
+    detail,
+    timestamp: Date.now(),
+  });
+  if (notifications.length > 30) {
+    notifications.length = 30;
+  }
+}
+
+function resolveDestinationDir(category: FileCategory): string {
+  const baseDir = settings.defaultDownloadDir || '~/Downloads/RDM';
+  if (!settings.organizeByCategory) {
+    return baseDir;
+  }
+  const sub = settings.categoryFolders?.[category]?.trim() || category;
+  return `${baseDir}/${sub}`;
+}
 
 function seedInitialData() {
   const now = Date.now();
@@ -487,6 +517,7 @@ async function runDownloadEngine(id: string) {
         item.filename = probe.filename;
       }
       item.category = categorizeFile(item.filename, probe.mimeType);
+      item.destinationDir = resolveDestinationDir(item.category);
       item.mimeType = probe.mimeType;
       item.totalBytes = probe.totalBytes;
       item.supportsRanges = probe.supportsRanges;
@@ -759,6 +790,11 @@ async function runDownloadEngine(id: string) {
     item.downloadedBytes = item.totalBytes > 0 ? item.totalBytes : item.downloadedBytes;
     item.completedAt = Date.now();
     item.updatedAt = item.completedAt;
+    pushNotification(
+      'completed',
+      'Download Completed',
+      `${item.filename}${item.sha256Verified === 'matched' ? ' (SHA-256 verified)' : ''}`
+    );
   } catch (err) {
     if (controller.signal.aborted) {
       item.speedBps = 0;
@@ -769,6 +805,7 @@ async function runDownloadEngine(id: string) {
     item.retryCount += 1;
     item.errorMessage = err instanceof Error ? err.message : String(err);
     item.updatedAt = Date.now();
+    pushNotification('failed', 'Download Failed', `${item.filename}: ${item.errorMessage}`);
   } finally {
     activeControllers.delete(id);
     pumpQueue();
@@ -815,6 +852,7 @@ function executeScheduleAction(rec: ScheduleRecord) {
       void runDownloadEngine(target.id);
     }
   }
+  pushNotification('schedule', 'Schedule Executed', `${rec.name} (${rec.action.replace('_', ' ')})`);
 }
 
 function processDueSchedules(nowMs: number): number {
@@ -922,6 +960,7 @@ async function startServer() {
       schedules: schedList,
       settings,
       stats: computeStats(),
+      notifications,
       testAssets: TEST_ASSETS.map((a) => ({
         slug: a.slug,
         filename: a.filename,
@@ -932,6 +971,67 @@ async function startServer() {
         url: `http://127.0.0.1:${PORT}/api/test-assets/${a.slug}`,
       })),
     });
+  });
+
+  app.post('/api/notifications/clear', (_req, res) => {
+    notifications.length = 0;
+    res.json({ ok: true });
+  });
+
+  // Authentic Native Messaging Host manifests for Chrome, Edge, and Firefox
+  app.get('/api/browser/manifests', (req, res) => {
+    const rawExtId =
+      typeof req.query.extensionId === 'string' && req.query.extensionId.trim()
+        ? req.query.extensionId.trim().replace(/[^a-zA-Z0-9_-]/g, '')
+        : 'rdmextensionidplaceholder0000000';
+    const hostBinaryLinux = '/usr/bin/rdm-native-host';
+
+    const entries: BrowserManifestEntry[] = [
+      {
+        browser: 'chrome',
+        label: 'Google Chrome',
+        extensionDir: 'extensions/chrome',
+        linuxManifestPath: '~/.config/google-chrome/NativeMessagingHosts/org.rdm.native_host.json',
+        windowsRegistryKey: 'HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\org.rdm.native_host',
+        manifestJson: {
+          name: 'org.rdm.native_host',
+          description: 'RDM Rapid Download Manager Native Messaging Host',
+          path: hostBinaryLinux,
+          type: 'stdio',
+          allowed_origins: [`chrome-extension://${rawExtId}/`],
+        },
+      },
+      {
+        browser: 'edge',
+        label: 'Microsoft Edge',
+        extensionDir: 'extensions/edge',
+        linuxManifestPath: '~/.config/microsoft-edge/NativeMessagingHosts/org.rdm.native_host.json',
+        windowsRegistryKey: 'HKCU\\Software\\Microsoft\\Edge\\NativeMessagingHosts\\org.rdm.native_host',
+        manifestJson: {
+          name: 'org.rdm.native_host',
+          description: 'RDM Rapid Download Manager Native Messaging Host',
+          path: hostBinaryLinux,
+          type: 'stdio',
+          allowed_origins: [`chrome-extension://${rawExtId}/`],
+        },
+      },
+      {
+        browser: 'firefox',
+        label: 'Mozilla Firefox',
+        extensionDir: 'extensions/firefox',
+        linuxManifestPath: '~/.mozilla/native-messaging-hosts/org.rdm.native_host.json',
+        windowsRegistryKey: 'HKCU\\Software\\Mozilla\\NativeMessagingHosts\\org.rdm.native_host',
+        manifestJson: {
+          name: 'org.rdm.native_host',
+          description: 'RDM Rapid Download Manager Native Messaging Host',
+          path: hostBinaryLinux,
+          type: 'stdio',
+          allowed_extensions: ['rdm-extension@rdm.org'],
+        },
+      },
+    ];
+
+    res.json({ manifests: entries });
   });
 
   // Probe URL metadata
@@ -955,6 +1055,21 @@ async function startServer() {
       return res.status(400).json({ error: valid.error });
     }
 
+    const allowDuplicate = Boolean(req.body?.allowDuplicate);
+    if (!allowDuplicate) {
+      const existing = Array.from(downloads.values()).find(
+        (d) => d.url === valid.value.normalizedUrl
+      );
+      if (existing) {
+        return res.status(409).json({
+          error: `Duplicate URL detected: "${existing.filename}" is already in RDM.`,
+          isDuplicate: true,
+          existingId: existing.id,
+          existingFilename: existing.filename,
+        });
+      }
+    }
+
     const filename = sanitizeFilename(
       typeof req.body?.filename === 'string' && req.body.filename.trim()
         ? req.body.filename
@@ -976,8 +1091,7 @@ async function startServer() {
 
     const now = Date.now();
     const id = `dl-${crypto.randomUUID().slice(0, 8)}`;
-    const baseDir = settings.defaultDownloadDir || '~/Downloads/RDM';
-    const destinationDir = settings.organizeByCategory ? `${baseDir}/${category}` : baseDir;
+    const destinationDir = resolveDestinationDir(category);
 
     const segments =
       totalBytes > 0
@@ -1054,7 +1168,7 @@ async function startServer() {
         id,
         url: valid.value.normalizedUrl,
         effectiveUrl: valid.value.normalizedUrl,
-        destinationDir: settings.organizeByCategory ? `${baseDir}/${category}` : baseDir,
+        destinationDir: resolveDestinationDir(category),
         filename,
         category,
         mimeType: '',
@@ -1175,6 +1289,19 @@ async function startServer() {
     }
     item.updatedAt = Date.now();
     res.json({ splitIndex: newIdx, item });
+  });
+
+  app.patch('/api/downloads/:id', (req, res) => {
+    const item = downloads.get(req.params.id);
+    if (!item) return res.status(404).json({ error: 'Download not found' });
+    if (typeof req.body?.priority === 'number' && Number.isFinite(req.body.priority)) {
+      item.priority = Math.max(-1, Math.min(1, Math.trunc(req.body.priority)));
+    }
+    if (typeof req.body?.speedLimitBps === 'number' && Number.isFinite(req.body.speedLimitBps)) {
+      item.speedLimitBps = Math.max(0, Math.trunc(req.body.speedLimitBps));
+    }
+    item.updatedAt = Date.now();
+    res.json(item);
   });
 
   app.delete('/api/downloads/:id', (req, res) => {
@@ -1374,6 +1501,9 @@ async function startServer() {
         5,
         Math.min(120, Number(body.connectTimeoutSeconds ?? settings.connectTimeoutSeconds))
       ),
+      categoryFolders: body.categoryFolders
+        ? { ...DEFAULT_CATEGORY_FOLDERS, ...settings.categoryFolders, ...body.categoryFolders }
+        : settings.categoryFolders,
       proxy: body.proxy ? { ...settings.proxy, ...body.proxy } : settings.proxy,
     };
     pumpQueue();

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { FileDown, GitFork, ShieldCheck, ShieldAlert, X } from 'lucide-react';
 import type { DownloadItem } from '../../rdm/types';
 import { formatBytes, formatSpeed } from '../../rdm/formatting';
@@ -8,13 +8,23 @@ interface SegmentInspectorProps {
   item: DownloadItem;
   onClose: () => void;
   onSplitSegment: (id: string) => void;
+  onUpdateDownload: (id: string, patch: { priority?: number; speedLimitBps?: number }) => void;
 }
 
 export const SegmentInspector: React.FC<SegmentInspectorProps> = ({
   item,
   onClose,
   onSplitSegment,
+  onUpdateDownload,
 }) => {
+  const [limitKibInput, setLimitKibInput] = useState(
+    String(Math.round((item.speedLimitBps || 0) / 1024))
+  );
+
+  useEffect(() => {
+    setLimitKibInput(String(Math.round((item.speedLimitBps || 0) / 1024)));
+  }, [item.id, item.speedLimitBps]);
+
   const canSplit =
     item.supportsRanges &&
     item.status !== 'completed' &&
@@ -118,6 +128,61 @@ export const SegmentInspector: React.FC<SegmentInspectorProps> = ({
               <span className="text-slate-500 dark:text-slate-400">Pending completion</span>
             )}
           </div>
+        </div>
+      </div>
+
+      {/* Priority & Per-Download Bandwidth Cap */}
+      <div className="mt-4 flex flex-wrap items-center gap-4 border-t border-slate-200 pt-4 text-xs dark:border-slate-800">
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="inspector-priority"
+            className="text-slate-500 dark:text-slate-400"
+          >
+            Queue Priority
+          </label>
+          <select
+            id="inspector-priority"
+            value={item.priority}
+            onChange={(e) =>
+              onUpdateDownload(item.id, { priority: Number.parseInt(e.target.value, 10) })
+            }
+            className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          >
+            <option value={1}>High</option>
+            <option value={0}>Normal</option>
+            <option value={-1}>Low</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="inspector-speed-limit"
+            className="text-slate-500 dark:text-slate-400"
+          >
+            Speed Limit (KiB/s)
+          </label>
+          <input
+            id="inspector-speed-limit"
+            type="number"
+            min={0}
+            value={limitKibInput}
+            onChange={(e) => setLimitKibInput(e.target.value)}
+            onBlur={() => {
+              const kib = Math.max(0, Number.parseInt(limitKibInput, 10) || 0);
+              onUpdateDownload(item.id, { speedLimitBps: kib * 1024 });
+            }}
+            className="w-24 rounded-md border border-slate-300 bg-white px-2.5 py-1 font-mono text-xs tabular-nums text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+          />
+          <button
+            type="button"
+            onClick={() => {
+              const kib = Math.max(0, Number.parseInt(limitKibInput, 10) || 0);
+              onUpdateDownload(item.id, { speedLimitBps: kib * 1024 });
+            }}
+            className="rounded-md border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            Apply
+          </button>
         </div>
       </div>
 

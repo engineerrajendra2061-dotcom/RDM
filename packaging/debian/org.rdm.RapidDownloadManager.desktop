@@ -1,0 +1,14 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=RDM — Rapid Download Manager
+GenericName=Download Manager
+Comment=Universal high-speed multithreaded download manager with pause/resume and browser integration
+Exec=/usr/bin/rdm %u
+Icon=org.rdm.RapidDownloadManager
+Terminal=false
+Categories=Network;FileTransfer;Qt;
+Keywords=download;manager;http;https;accelerator;hls;dash;
+StartupNotify=true
+StartupWMClass=rdm
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
