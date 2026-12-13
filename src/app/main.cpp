@@ -16,7 +16,6 @@
 #include "ui/windows/main_window.hpp"
 
 #include <QApplication>
-#include <QMessageBox>
 #endif
 
 namespace {
@@ -82,20 +81,21 @@ int main(int argc, char* argv[]) {
     defaults.default_download_dir = dirs.downloads_dir.string();
     const auto settings_path = dirs.config_dir / "settings.json";
     auto settings_res = rdm::core::LoadSettingsFile(settings_path, defaults);
-    rdm::core::AppSettings settings = settings_res.ok() ? settings_res.value() : defaults;
+    rdm::core::AppSettings settings = settings_res.HasValue() ? settings_res.Value() : defaults;
 
-    auto db_res = rdm::database::DatabaseConnection::Open(dirs.data_dir / "rdm.db");
-    if (!db_res.ok()) {
-        std::cerr << "Failed to open SQLite database: " << db_res.error().message << "\n";
+    rdm::database::DatabaseConnection db;
+    auto db_res = db.Open(dirs.data_dir / "rdm.db");
+    if (!db_res) {
+        std::cerr << "Failed to open SQLite database: " << db_res.GetError().message << "\n";
         return 1;
     }
 
-    rdm::database::DownloadRepository repository(db_res.value());
+    rdm::database::DownloadRepository repository(db);
     rdm::queue::DownloadManager manager(repository, settings);
-    if (auto init_res = manager.Initialize(); !init_res.ok()) {
+    if (auto init_res = manager.Initialize(); !init_res) {
         rdm::core::Logger::Instance().Log(
-            rdm::core::LogLevel::Warning, "app",
-            "DownloadManager recovery warning: " + init_res.error().message);
+            rdm::core::LogLevel::Warn, "app",
+            "DownloadManager recovery warning: " + init_res.GetError().message);
     }
 
     rdm::scheduler::SchedulerService scheduler(repository, manager);
@@ -103,6 +103,7 @@ int main(int argc, char* argv[]) {
 
 #if defined(RDM_WITH_UI)
     QApplication app(argc, argv);
+    Q_INIT_RESOURCE(rdm_resources);
     QApplication::setApplicationName(QString::fromUtf8(
         rdm::core::kAppShortName.data(), static_cast<qsizetype>(rdm::core::kAppShortName.size())));
     QApplication::setApplicationDisplayName(QString::fromUtf8(

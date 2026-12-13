@@ -1,88 +1,177 @@
 <#
 .SYNOPSIS
-    Builds RDM in Release mode on Windows, runs CTest, deploys Qt 6 runtime DLLs,
-    generates native messaging manifests, and packages dist/RDM-Setup.exe via NSIS.
+    Builds RDM in Release mode on Windows (MSVC + Ninja), runs CTest, bundles
+    Qt 6 + vcpkg runtime DLLs, and packages dist/RDM-Setup.exe via NSIS.
 #>
 [CmdletBinding()]
 param(
     [string]$Version = "0.1.0",
     [string]$Preset = "windows-release",
+    [string]$ToolchainFile = "",
+    [string]$QtPrefix = "",
     [switch]$SkipTests
 )
 
 $ErrorActionPreference = "Stop"
+
+function Invoke-Checked {
+    param(
+        [Parameter(Mandatory = $true)][string]$Exe,
+        [string[]]$Arguments = @()
+    )
+    Write-Host "    > $Exe $($Arguments -join ' ')"
+    & $Exe @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Command failed with exit code ${LASTEXITCODE}: $Exe $($Arguments -join ' ')"
+    }
+}
 
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
 $BuildDir = Join-Path $RepoRoot "build\$Preset"
 $StageDir = Join-Path $RepoRoot "build\stage-windows"
 $DistDir = Join-Path $RepoRoot "dist"
 
-Write-Host "==> Configuring CMake preset: $Preset"
-cmake --preset $Preset
-
-Write-Host "==> Building RDM ($Version)"
-cmake --build --preset $Preset --parallel
-
-if (-not $SkipTests) {
-    Write-Host "==> Running automated CTest suite"
-    ctest --preset $Preset --output-on-failure
+# Auto-detect vcpkg toolchain if not passed explicitly
+if ([string]::IsNullOrWhiteSpace($ToolchainFile)) {
+    if (-not [string]::IsNullOrWhiteSpace($env:CMAKE_TOOLCHAIN_FILE) -and (Test-Path $env:CMAKE_TOOLCHAIN_FILE)) {
+        $ToolchainFile = $env:CMAKE_TOOLCHAIN_FILE
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:VCPKG_INSTALLATION_ROOT)) {
+        $Candidate = Join-Path $env:VCPKG_INSTALLATION_ROOT "scripts\buildsystems\vcpkg.cmake"
+        if (Test-Path $Candidate) {
+            $ToolchainFile = $Candidate
+        }
+    }
 }
 
-Write-Host "==> Staging Windows distribution in $StageDir"
-if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
-New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
-New-Item -ItemType Directory -Force -Path (Join-Path $StageDir "manifests") | Out-Null
-New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
-
-cmake --install $BuildDir --prefix $StageDir
-
-# Flatten bin/ contents into install root so rdm.exe and rdm-native-host.exe sit beside Qt DLLs
-$BinDir = Join-Path $StageDir "bin"
-if (Test-Path $BinDir) {
-    Copy-Item -Path (Join-Path $BinDir "*") -Destination $StageDir -Force
-    Remove-Item -Recurse -Force $BinDir
+# Auto-detect Qt prefix if not passed explicitly
+if ([string]::IsNullOrWhiteSpace($QtPrefix) -and -not [string]::IsNullOrWhiteSpace($env:Qt6_DIR)) {
+    $QtPrefix = $env:Qt6_DIR
 }
 
-# Deploy Qt 6 runtime plugins and DLLs
-$WinDeployQt = Get-Command windeployqt.exe -ErrorAction SilentlyContinue
-if ($null -ne $WinDeployQt) {
-    Write-Host "==> Running windeployqt on rdm.exe"
-    & $WinDeployQt.Source --release --no-translations (Join-Path $StageDir "rdm.exe")
-} else {
-    Write-Warning "windeployqt.exe not found in PATH; ensure Qt 6 DLLs are bundled before shipping."
+# Ensure vcpkg runtime DLLs are on PATH during build (gtest_discover_tests) and CTest
+$VcpkgBinDir = ""
+if (-not [string]::IsNullOrWhiteSpace($env:VCPKG_INSTALLATION_ROOT)) {
+    $CandidateBin = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x64-windows\bin"
+    if (Test-Path $CandidateBin) {
+        $VcpkgBinDir = $CandidateBin
+        $env:PATH = "$VcpkgBinDir;$env:PATH"
+    }
 }
 
-# Copy browser extensions
-Copy-Item -Path (Join-Path $RepoRoot "extensions") -Destination (Join-Path $StageDir "extensions") -Recurse -Force
-Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination $StageDir -Force
+Push-Location $RepoRoot
+try {
+    Write-Host "==> Configuring CMake preset: $Preset"
+    $ConfigureArgs = @("--preset", $Preset)
+    if (-not [string]::IsNullOrWhiteSpace($ToolchainFile)) {
+        $ConfigureArgs += "-DCMAKE_TOOLCHAIN_FILE=$ToolchainFile"
+        $ConfigureArgs += "-DVCPKG_TARGET_TRIPLET=x64-windows"
+    }
+    if (-not [string]::IsNullOrWhiteSpace($QtPrefix)) {
+        $ConfigureArgs += "-DCMAKE_PREFIX_PATH=$QtPrefix"
+    }
+    Invoke-Checked -Exe "cmake" -Arguments $ConfigureArgs
 
-# Generate native messaging host manifests referencing installed rdm-native-host.exe
-$HostPath = '$INSTDIR\\rdm-native-host.exe'
-$ChromeManifest = @{
-    name = "org.rdm.native_host"
-    description = "RDM Rapid Download Manager Native Messaging Host"
-    path = "C:\\Program Files\\RDM\\rdm-native-host.exe"
-    type = "stdio"
-    allowed_origins = @("chrome-extension://rdmextensionidplaceholder0000000/")
-} | ConvertTo-Json -Depth 4
-Set-Content -Path (Join-Path $StageDir "manifests\chrome_org.rdm.native_host.json") -Value $ChromeManifest -Encoding UTF8
-Set-Content -Path (Join-Path $StageDir "manifests\edge_org.rdm.native_host.json") -Value $ChromeManifest -Encoding UTF8
+    Write-Host "==> Building RDM ($Version)"
+    Invoke-Checked -Exe "cmake" -Arguments @("--build", "--preset", $Preset, "--parallel")
 
-$FirefoxManifest = @{
-    name = "org.rdm.native_host"
-    description = "RDM Rapid Download Manager Native Messaging Host"
-    path = "C:\\Program Files\\RDM\\rdm-native-host.exe"
-    type = "stdio"
-    allowed_extensions = @("rdm-extension@rdm.org")
-} | ConvertTo-Json -Depth 4
-Set-Content -Path (Join-Path $StageDir "manifests\firefox_org.rdm.native_host.json") -Value $FirefoxManifest -Encoding UTF8
+    if (-not $SkipTests) {
+        Write-Host "==> Running automated CTest suite"
+        $env:QT_QPA_PLATFORM = "offscreen"
+        Invoke-Checked -Exe "ctest" -Arguments @("--preset", $Preset, "--output-on-failure")
+    }
 
-$Makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
-if ($null -eq $Makensis) {
-    throw "NSIS (makensis.exe) is required to build RDM-Setup.exe."
+    Write-Host "==> Staging Windows distribution in $StageDir"
+    if (Test-Path $StageDir) { Remove-Item -Recurse -Force $StageDir }
+    New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
+    New-Item -ItemType Directory -Force -Path (Join-Path $StageDir "manifests") | Out-Null
+    New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
+
+    Invoke-Checked -Exe "cmake" -Arguments @("--install", $BuildDir, "--prefix", $StageDir)
+
+    # Flatten bin/ contents into install root so rdm.exe and rdm-native-host.exe sit beside runtime DLLs
+    $BinDir = Join-Path $StageDir "bin"
+    if (Test-Path $BinDir) {
+        Copy-Item -Path (Join-Path $BinDir "*") -Destination $StageDir -Force
+        Remove-Item -Recurse -Force $BinDir
+    }
+
+    foreach ($RequiredExe in @("rdm.exe", "rdm-native-host.exe")) {
+        if (-not (Test-Path (Join-Path $StageDir $RequiredExe))) {
+            throw "Missing expected binary in staging directory: $RequiredExe"
+        }
+    }
+
+    # Bundle native dependency DLLs (libcurl, OpenSSL, sqlite3, zlib, etc.) from vcpkg and build output
+    if (-not [string]::IsNullOrWhiteSpace($VcpkgBinDir)) {
+        Write-Host "==> Bundling vcpkg runtime DLLs from $VcpkgBinDir"
+        Get-ChildItem -Path $VcpkgBinDir -Filter "*.dll" | Where-Object {
+            $_.Name -notmatch '^(gtest|gmock)'
+        } | ForEach-Object {
+            Copy-Item -Path $_.FullName -Destination $StageDir -Force
+        }
+    }
+
+    $AppBuildDir = Join-Path $BuildDir "src\app"
+    if (Test-Path $AppBuildDir) {
+        Get-ChildItem -Path $AppBuildDir -Filter "*.dll" -ErrorAction SilentlyContinue | ForEach-Object {
+            Copy-Item -Path $_.FullName -Destination $StageDir -Force
+        }
+    }
+
+    # Deploy Qt 6 runtime plugins, SVG support, and compiler runtime DLLs
+    $WinDeployQt = Get-Command windeployqt.exe -ErrorAction SilentlyContinue
+    if ($null -eq $WinDeployQt -and -not [string]::IsNullOrWhiteSpace($QtPrefix)) {
+        $CandidateWdq = Join-Path $QtPrefix "bin\windeployqt.exe"
+        if (Test-Path $CandidateWdq) {
+            $WinDeployQt = Get-Command $CandidateWdq
+        }
+    }
+    if ($null -ne $WinDeployQt) {
+        Write-Host "==> Running windeployqt on rdm.exe"
+        Invoke-Checked -Exe $WinDeployQt.Source -Arguments @(
+            "--release",
+            "--no-translations",
+            "--compiler-runtime",
+            (Join-Path $StageDir "rdm.exe")
+        )
+    } else {
+        throw "windeployqt.exe not found in PATH or QtPrefix; cannot produce standalone Windows installer."
+    }
+
+    # Copy browser extensions and license
+    Copy-Item -Path (Join-Path $RepoRoot "extensions") -Destination (Join-Path $StageDir "extensions") -Recurse -Force
+    Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination $StageDir -Force
+
+    # Locate NSIS compiler
+    $Makensis = Get-Command makensis.exe -ErrorAction SilentlyContinue
+    if ($null -eq $Makensis) {
+        foreach ($Fallback in @(
+            "C:\Program Files (x86)\NSIS\makensis.exe",
+            "C:\Program Files\NSIS\makensis.exe"
+        )) {
+            if (Test-Path $Fallback) {
+                $Makensis = Get-Command $Fallback
+                break
+            }
+        }
+    }
+    if ($null -eq $Makensis) {
+        throw "NSIS (makensis.exe) is required to build RDM-Setup.exe."
+    }
+
+    Write-Host "==> Building dist/RDM-Setup.exe with NSIS"
+    Invoke-Checked -Exe $Makensis.Source -Arguments @(
+        "/DPRODUCT_VERSION=$Version",
+        (Join-Path $RepoRoot "packaging\windows\rdm.nsi")
+    )
+
+    $OutInstaller = Join-Path $DistDir "RDM-Setup.exe"
+    if (-not (Test-Path $OutInstaller)) {
+        throw "Expected installer was not created: $OutInstaller"
+    }
+    $SizeMB = [math]::Round((Get-Item $OutInstaller).Length / 1MB, 2)
+    Write-Host "==> Packaged successfully: $OutInstaller ($SizeMB MB)"
 }
-
-Write-Host "==> Building dist/RDM-Setup.exe with NSIS"
-& $Makensis.Source "/DPRODUCT_VERSION=$Version" (Join-Path $RepoRoot "packaging\windows\rdm.nsi")
-
-Write-Host "==> Packaged successfully: $(Join-Path $DistDir 'RDM-Setup.exe')"
+finally {
+    Pop-Location
+}

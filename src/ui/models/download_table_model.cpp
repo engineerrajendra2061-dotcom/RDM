@@ -64,13 +64,13 @@ int DownloadTableModel::columnCount(const QModelIndex& parent) const {
     return parent.isValid() ? 0 : ColumnCount;
 }
 
-QVariant DownloadTableModel::data(const QModelIndex& index, int role) const {
-    if (!index.isValid() || index.row() < 0 ||
-        static_cast<std::size_t>(index.row()) >= rows_.size()) {
+QVariant DownloadTableModel::data(const QModelIndex& idx, int role) const {
+    if (!idx.isValid() || idx.row() < 0 ||
+        static_cast<std::size_t>(idx.row()) >= rows_.size()) {
         return {};
     }
 
-    const auto& row = rows_[static_cast<std::size_t>(index.row())];
+    const auto& row = rows_[static_cast<std::size_t>(idx.row())];
     const auto& item = row.item;
 
     if (role == kDownloadIdRole) {
@@ -92,8 +92,8 @@ QVariant DownloadTableModel::data(const QModelIndex& index, int role) const {
     }
 
     if (role == Qt::TextAlignmentRole) {
-        if (index.column() == ColSize || index.column() == ColDownloaded ||
-            index.column() == ColSpeed || index.column() == ColRemaining) {
+        if (idx.column() == ColSize || idx.column() == ColDownloaded ||
+            idx.column() == ColSpeed || idx.column() == ColRemaining) {
             return static_cast<int>(Qt::AlignRight | Qt::AlignVCenter);
         }
         return static_cast<int>(Qt::AlignLeft | Qt::AlignVCenter);
@@ -103,7 +103,7 @@ QVariant DownloadTableModel::data(const QModelIndex& index, int role) const {
         return {};
     }
 
-    switch (index.column()) {
+    switch (idx.column()) {
         case ColFilename:
             return QString::fromStdString(item.filename);
         case ColSize:
@@ -114,7 +114,7 @@ QVariant DownloadTableModel::data(const QModelIndex& index, int role) const {
         case ColDownloaded:
             return QString::fromStdString(rdm::core::FormatBytes(item.downloaded_bytes));
         case ColProgress: {
-            const double pct = data(index, kProgressPercentRole).toDouble();
+            const double pct = data(idx, kProgressPercentRole).toDouble();
             return QStringLiteral("%1%").arg(pct, 0, 'f', 1);
         }
         case ColSpeed:

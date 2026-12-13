@@ -7,10 +7,12 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <iostream>
+#include <span>
 #include <string>
 #include <thread>
 
@@ -53,9 +55,12 @@ TEST(SegmentedDownloadBenchmark, ParallelConnectionsAccelerateLatencyBoundTransf
 
     constexpr std::size_t kPayloadSize = 4 * 1024 * 1024;  // 4 MiB benchmark asset
     const std::string payload = MakeDeterministicPayload(kPayloadSize);
-    const std::string expected_hash = rdm::security::Sha256Hex(payload);
+    const auto hash_res = rdm::security::Sha256Hasher::HashBytes(
+        std::as_bytes(std::span<const char>{payload.data(), payload.size()}));
+    ASSERT_TRUE(hash_res.HasValue()) << hash_res.GetError().message;
+    const std::string expected_hash = hash_res.Value();
 
-    // Simulates per-connection network latency + bandwidth cap so multi-connection gains are measurable
+    // Simulates per-connection network latency so multi-connection gains are measurable
     rdm::test::LoopbackHttpServer server([&payload](const rdm::test::HttpRequest& req) {
         rdm::test::HttpTestReply reply;
         reply.headers["Accept-Ranges"] = "bytes";
@@ -69,7 +74,6 @@ TEST(SegmentedDownloadBenchmark, ParallelConnectionsAccelerateLatencyBoundTransf
             return reply;
         }
 
-        // Introduce 25ms per-connection RTT simulation
         std::this_thread::sleep_for(std::chrono::milliseconds(25));
 
         const auto range_it = req.headers.find("range");
@@ -81,7 +85,7 @@ TEST(SegmentedDownloadBenchmark, ParallelConnectionsAccelerateLatencyBoundTransf
             reply.headers["Content-Range"] =
                 "bytes " + std::to_string(start) + "-" + std::to_string(end) + "/" +
                 std::to_string(payload.size());
-            reply.body = payload.substr(start, len);
+            reply.body = payload.substr(static_cast<std::size_t>(start), len);
             return reply;
         }
 
@@ -115,7 +119,7 @@ TEST(SegmentedDownloadBenchmark, ParallelConnectionsAccelerateLatencyBoundTransf
                                  std::chrono::steady_clock::now() - started)
                                  .count();
 
-        EXPECT_TRUE(res.ok()) << res.error().message;
+        EXPECT_TRUE(res.HasValue()) << res.GetError().message;
         EXPECT_EQ(item.status, rdm::downloads::DownloadStatus::Completed);
         EXPECT_EQ(item.actual_sha256, expected_hash);
 

@@ -75,10 +75,12 @@ void MediaDownloadDialog::OnInspect() {
         const int r = static_cast<int>(i);
         table_->setItem(r, 0, new QTableWidgetItem(QString::fromStdString(v.label)));
         table_->setItem(r, 1, new QTableWidgetItem(QString::fromStdString(v.codecs.empty() ? v.mime_type : v.codecs)));
-        table_->setItem(r, 2, new QTableWidgetItem(
-                                  v.bandwidth_bps > 0
-                                      ? QStringLiteral("%1 kbps").arg(v.bandwidth_bps / 1000ULL)
-                                      : QStringLiteral("—")));
+        table_->setItem(
+            r, 2,
+            new QTableWidgetItem(
+                v.bandwidth_bps > 0
+                    ? QStringLiteral("%1 kbps").arg(static_cast<qulonglong>(v.bandwidth_bps / 1000ULL))
+                    : QStringLiteral("—")));
         table_->setItem(r, 3, new QTableWidgetItem(QString::fromStdString(v.url)));
     }
     if (!variants.empty()) {

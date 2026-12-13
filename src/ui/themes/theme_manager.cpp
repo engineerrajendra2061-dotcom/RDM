@@ -4,6 +4,7 @@
 #include <QFile>
 #include <QPalette>
 #include <QStyleHints>
+#include <QtGlobal>
 
 namespace rdm::ui {
 
@@ -14,10 +15,12 @@ bool ThemeManager::IsEffectiveDark(rdm::core::ThemeMode mode) {
     if (mode == rdm::core::ThemeMode::Light) {
         return false;
     }
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     const auto* hints = QApplication::styleHints();
     if (hints != nullptr) {
         return hints->colorScheme() == Qt::ColorScheme::Dark;
     }
+#endif
     return QApplication::palette().color(QPalette::Window).lightness() < 128;
 }
 

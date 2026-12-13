@@ -1,5 +1,6 @@
 !include "MUI2.nsh"
 !include "FileFunc.nsh"
+!include "WordFunc.nsh"
 
 !define PRODUCT_NAME "RDM — Rapid Download Manager"
 !define PRODUCT_SHORT_NAME "RDM"
@@ -68,6 +69,36 @@ Section "Desktop Shortcut" SecDesktop
 SectionEnd
 
 Section "Browser Native Messaging Integration" SecBrowser
+  ; Write manifests dynamically using the user's chosen $INSTDIR (escaped for JSON)
+  CreateDirectory "$INSTDIR\manifests"
+  ${WordReplace} "$INSTDIR\rdm-native-host.exe" "\" "\\" "+" $R0
+
+  FileOpen $R1 "$INSTDIR\manifests\chrome_${NATIVE_HOST_NAME}.json" w
+  FileWrite $R1 '{$\r$\n'
+  FileWrite $R1 '  "name": "${NATIVE_HOST_NAME}",$\r$\n'
+  FileWrite $R1 '  "description": "RDM Rapid Download Manager Native Messaging Host",$\r$\n'
+  FileWrite $R1 '  "path": "$R0",$\r$\n'
+  FileWrite $R1 '  "type": "stdio",$\r$\n'
+  FileWrite $R1 '  "allowed_origins": [$\r$\n'
+  FileWrite $R1 '    "chrome-extension://rdmextensionidplaceholder0000000/"$\r$\n'
+  FileWrite $R1 '  ]$\r$\n'
+  FileWrite $R1 '}$\r$\n'
+  FileClose $R1
+
+  CopyFiles /SILENT "$INSTDIR\manifests\chrome_${NATIVE_HOST_NAME}.json" "$INSTDIR\manifests\edge_${NATIVE_HOST_NAME}.json"
+
+  FileOpen $R1 "$INSTDIR\manifests\firefox_${NATIVE_HOST_NAME}.json" w
+  FileWrite $R1 '{$\r$\n'
+  FileWrite $R1 '  "name": "${NATIVE_HOST_NAME}",$\r$\n'
+  FileWrite $R1 '  "description": "RDM Rapid Download Manager Native Messaging Host",$\r$\n'
+  FileWrite $R1 '  "path": "$R0",$\r$\n'
+  FileWrite $R1 '  "type": "stdio",$\r$\n'
+  FileWrite $R1 '  "allowed_extensions": [$\r$\n'
+  FileWrite $R1 '    "rdm-extension@rdm.org"$\r$\n'
+  FileWrite $R1 '  ]$\r$\n'
+  FileWrite $R1 '}$\r$\n'
+  FileClose $R1
+
   ; Register native messaging manifests for Chrome, Edge, and Firefox
   WriteRegStr HKLM "Software\Google\Chrome\NativeMessagingHosts\${NATIVE_HOST_NAME}" "" "$INSTDIR\manifests\chrome_${NATIVE_HOST_NAME}.json"
   WriteRegStr HKLM "Software\Microsoft\Edge\NativeMessagingHosts\${NATIVE_HOST_NAME}" "" "$INSTDIR\manifests\edge_${NATIVE_HOST_NAME}.json"

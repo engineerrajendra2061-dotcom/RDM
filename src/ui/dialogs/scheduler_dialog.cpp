@@ -130,10 +130,13 @@ void SchedulerDialog::RefreshList() {
         table_->setItem(r, 2, new QTableWidgetItem(
                                   QDateTime::fromSecsSinceEpoch(rec.trigger_at)
                                       .toString(QStringLiteral("yyyy-MM-dd HH:mm"))));
-        table_->setItem(r, 3, new QTableWidgetItem(
-                                  rec.repeat_interval_seconds > 0
-                                      ? QStringLiteral("Every %1h").arg(rec.repeat_interval_seconds / 3600)
-                                      : QStringLiteral("One-shot")));
+        table_->setItem(
+            r, 3,
+            new QTableWidgetItem(
+                rec.repeat_interval_seconds > 0
+                    ? QStringLiteral("Every %1h")
+                          .arg(static_cast<qlonglong>(rec.repeat_interval_seconds / 3600))
+                    : QStringLiteral("One-shot")));
     }
 }
 

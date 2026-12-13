@@ -3,30 +3,47 @@ set -euo pipefail
 
 VERSION="${1:-0.1.0}"
 PRESET="${2:-linux-release}"
+OUT_DEB_ARG="${3:-}"
 SKIP_TESTS="${SKIP_TESTS:-0}"
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="${REPO_ROOT}/build/${PRESET}"
 STAGE_DIR="${REPO_ROOT}/build/deb-staging"
 DIST_DIR="${REPO_ROOT}/dist"
-OUT_DEB="${DIST_DIR}/RDM-amd64.deb"
+
+if [[ -z "${OUT_DEB_ARG}" ]]; then
+    OUT_DEB="${DIST_DIR}/RDM-amd64.deb"
+elif [[ "${OUT_DEB_ARG}" = /* ]]; then
+    OUT_DEB="${OUT_DEB_ARG}"
+else
+    OUT_DEB="${REPO_ROOT}/${OUT_DEB_ARG}"
+fi
+
+cd "${REPO_ROOT}"
 
 echo "==> Configuring CMake preset: ${PRESET}"
-cmake --preset "${PRESET}" -S "${REPO_ROOT}"
+cmake --preset "${PRESET}"
 
 echo "==> Building RDM ${VERSION}"
 cmake --build --preset "${PRESET}" --parallel
 
 if [[ "${SKIP_TESTS}" != "1" ]]; then
     echo "==> Running CTest suite"
-    ctest --preset "${PRESET}" --output-on-failure
+    QT_QPA_PLATFORM=offscreen ctest --preset "${PRESET}" --output-on-failure
 fi
 
 echo "==> Staging Debian package hierarchy in ${STAGE_DIR}"
 rm -rf "${STAGE_DIR}"
-mkdir -p "${STAGE_DIR}/DEBIAN" "${DIST_DIR}"
+mkdir -p "${STAGE_DIR}/DEBIAN" "$(dirname "${OUT_DEB}")"
 
 DESTDIR="${STAGE_DIR}" cmake --install "${BUILD_DIR}" --prefix /usr
+
+for bin in rdm rdm-native-host; do
+    if [[ ! -x "${STAGE_DIR}/usr/bin/${bin}" ]]; then
+        echo "ERROR: Expected executable missing from staging: /usr/bin/${bin}" >&2
+        exit 1
+    fi
+done
 
 # Install native messaging manifests for system-wide Linux Chrome, Chromium, Edge, and Firefox
 mkdir -p \

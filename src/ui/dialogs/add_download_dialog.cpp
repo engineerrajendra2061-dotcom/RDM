@@ -112,8 +112,9 @@ void AddDownloadDialog::OnProbeUrl() {
                                   : QStringLiteral("Unknown size");
     const QString range_text =
         info.supports_ranges ? QStringLiteral("HTTP Range supported") : QStringLiteral("Single stream only");
-    probe_status_label_->setText(
-        QStringLiteral("HTTP %1 · %2 · %3").arg(info.http_status).arg(size_text, range_text));
+    probe_status_label_->setText(QStringLiteral("HTTP %1 · %2 · %3")
+                                     .arg(static_cast<qlonglong>(info.http_status))
+                                     .arg(size_text, range_text));
 }
 
 void AddDownloadDialog::OnBrowseFolder() {

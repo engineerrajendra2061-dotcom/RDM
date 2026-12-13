@@ -1,15 +1,28 @@
-name: RDM CI & Release Packaging
+name: RDM CI & Automatic Release Installers
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, master ]
     tags: [ "v*" ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, master ]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (e.g. 0.1.0)"
+        required: false
+        default: "0.1.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rdm-ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  debian-matrix:
-    name: Debian ${{ matrix.distro }} (Build, Sanitizer Tests & .deb)
+  build-debian:
+    name: Debian ${{ matrix.distro }} (ASan/UBSan Tests & .deb)
     runs-on: ubuntu-latest
     container:
       image: debian:${{ matrix.distro }}
@@ -18,62 +31,203 @@ jobs:
       matrix:
         distro: [ "12", "13" ]
     steps:
-      - name: Install native toolchain and Qt 6 / libcurl / SQLite3 / GTest
+      - name: Install native C++20 / Qt 6 / libcurl / SQLite3 / GTest toolchain
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates git build-essential cmake ninja-build pkg-config \
             qt6-base-dev libqt6svg6-dev libcurl4-openssl-dev libssl-dev \
-            libsqlite3-dev libgtest-dev dpkg-dev clang-tidy
+            libsqlite3-dev libgtest-dev dpkg-dev
 
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Configure and run ASan/UBSan test suite
+      - name: Resolve package version
+        id: ver
         run: |
-          cmake --preset linux-asan
-          cmake --build --preset linux-asan --parallel
-          ctest --preset linux-asan --output-on-failure
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          elif [[ -n "${{ github.event.inputs.version }}" ]]; then
+            VERSION="${{ github.event.inputs.version }}"
+          else
+            VERSION="0.1.0"
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
 
-      - name: Build release and package RDM-amd64.deb
+      - name: Configure, build, and run ASan/UBSan test suite
+        run: |
+          cmake --preset linux-debug-asan
+          cmake --build --preset linux-debug-asan --parallel
+          QT_QPA_PLATFORM=offscreen ctest --preset linux-debug-asan --output-on-failure
+
+      - name: Build release and package Debian .deb installer
         run: |
           chmod +x scripts/package-debian.sh
-          ./scripts/package-debian.sh 0.1.0 linux-release
+          ./scripts/package-debian.sh \
+            "${{ steps.ver.outputs.version }}" \
+            linux-release \
+            "dist/RDM-amd64-debian${{ matrix.distro }}.deb"
 
-      - name: Upload Debian package artifact
+      - name: Upload Debian installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: RDM-amd64-debian-${{ matrix.distro }}
-          path: dist/RDM-amd64.deb
+          path: dist/RDM-amd64-debian${{ matrix.distro }}.deb
+          if-no-files-found: error
 
-  windows-release:
+  build-windows:
     name: Windows x64 (MSVC, Qt 6, CTest & RDM-Setup.exe)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-      - name: Install Qt 6
+      - name: Resolve package version
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $Version = $env:GITHUB_REF_NAME.TrimStart("v")
+          } elseif (-not [string]::IsNullOrWhiteSpace("${{ github.event.inputs.version }}")) {
+            $Version = "${{ github.event.inputs.version }}"
+          } else {
+            $Version = "0.1.0"
+          }
+          "version=$Version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+
+      - name: Enable MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt 6 (Widgets + SVG)
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.7.2"
           modules: "qtsvg"
+          cache: true
+
+      - name: Cache vcpkg binary archives
+        uses: actions/cache@v4
+        with:
+          path: ~\AppData\Local\vcpkg\archives
+          key: vcpkg-win64-curl-openssl-sqlite3-gtest-v1
+
+      - name: Ensure Ninja and NSIS are available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ninja.exe -ErrorAction SilentlyContinue)) {
+            choco install ninja -y
+          }
+          if (-not (Get-Command makensis.exe -ErrorAction SilentlyContinue)) {
+            choco install nsis -y
+          }
+          "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
 
       - name: Install native dependencies via vcpkg
         shell: pwsh
         run: |
-          vcpkg install curl:x64-windows openssl:x64-windows sqlite3:x64-windows gtest:x64-windows
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install `
+            curl:x64-windows `
+            openssl:x64-windows `
+            sqlite3:x64-windows `
+            gtest:x64-windows
 
-      - name: Install NSIS
-        shell: pwsh
-        run: choco install nsis -y
-
-      - name: Configure, test, and package RDM-Setup.exe
+      - name: Build, test, and package RDM-Setup.exe
         shell: pwsh
         run: |
-          $env:CMAKE_TOOLCHAIN_FILE = "$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake"
-          .\scripts\package-windows.ps1 -Version 0.1.0 -Preset windows-release
+          .\scripts\package-windows.ps1 `
+            -Version "${{ steps.ver.outputs.version }}" `
+            -Preset windows-release
 
       - name: Upload Windows installer artifact
         uses: actions/upload-artifact@v4
         with:
           name: RDM-Setup-win64
           path: dist/RDM-Setup.exe
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release (Windows .exe & Debian .deb)
+    needs: [ build-debian, build-windows ]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download built installers
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Prepare release bundle and SHA-256 checksums
+        id: meta
+        run: |
+          set -euo pipefail
+          ls -la release-assets
+
+          # Provide canonical RDM-amd64.deb alongside distro-specific packages
+          cp release-assets/RDM-amd64-debian12.deb release-assets/RDM-amd64.deb
+
+          # Bundle Chrome, Edge, and Firefox browser extensions
+          (cd extensions && zip -r ../release-assets/RDM-Browser-Extensions.zip .)
+
+          # Generate SHA-256 verification file for all deliverables
+          (cd release-assets && sha256sum RDM-* > SHA256SUMS.txt)
+          cat release-assets/SHA256SUMS.txt
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            RELEASE_TITLE="RDM — Rapid Download Manager ${GITHUB_REF_NAME}"
+          else
+            TAG_NAME="latest"
+            SHORT_SHA="${GITHUB_SHA::7}"
+            RELEASE_TITLE="RDM — Rapid Download Manager (Latest Build ${SHORT_SHA})"
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git tag -f latest "${GITHUB_SHA}"
+            git push -f origin latest
+          fi
+
+          echo "tag_name=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "release_title=${RELEASE_TITLE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Publish downloadable installers to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag_name }}
+          name: ${{ steps.meta.outputs.release_title }}
+          make_latest: true
+          prerelease: false
+          body: |
+            ## Direct Installers — RDM (Rapid Download Manager)
+
+            Automatically built and verified by GitHub Actions from commit `${{ github.sha }}`.
+
+            ### Windows 10 / 11 (x64)
+            - Download **`RDM-Setup.exe`** and run the installer (bundles Qt 6, libcurl, OpenSSL, SQLite3, and Chrome/Edge/Firefox native messaging registration).
+
+            ### Debian 12 (Bookworm) & Debian 13 (Trixie) (amd64)
+            - Debian 12: Download **`RDM-amd64-debian12.deb`** (or `RDM-amd64.deb`) and install with:
+              ```bash
+              sudo apt install ./RDM-amd64-debian12.deb
+              ```
+            - Debian 13: Download **`RDM-amd64-debian13.deb`** and install with:
+              ```bash
+              sudo apt install ./RDM-amd64-debian13.deb
+              ```
+
+            ### Browser Extensions & Integrity
+            - **`RDM-Browser-Extensions.zip`**: Unpacked Chrome, Microsoft Edge, and Firefox extensions.
+            - **`SHA256SUMS.txt`**: SHA-256 checksums for every installer file.
+          files: |
+            release-assets/RDM-Setup.exe
+            release-assets/RDM-amd64.deb
+            release-assets/RDM-amd64-debian12.deb
+            release-assets/RDM-amd64-debian13.deb
+            release-assets/RDM-Browser-Extensions.zip
+            release-assets/SHA256SUMS.txt

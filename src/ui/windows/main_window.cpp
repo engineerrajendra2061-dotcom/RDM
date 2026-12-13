@@ -25,6 +25,7 @@
 #include <QFileDialog>
 #include <QHeaderView>
 #include <QIcon>
+#include <QKeySequence>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -101,62 +102,82 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::SetupMenuBar() {
+    auto add_menu_action = [this](QMenu* menu, const QString& label, const QKeySequence& shortcut,
+                                  auto&& fn) {
+        auto* act = menu->addAction(label);
+        if (!shortcut.isEmpty()) {
+            act->setShortcut(shortcut);
+        }
+        connect(act, &QAction::triggered, this, std::forward<decltype(fn)>(fn));
+        return act;
+    };
+
     auto* file_menu = menuBar()->addMenu(QStringLiteral("&File"));
-    file_menu->addAction(QStringLiteral("&Add Download..."), QKeySequence(QStringLiteral("Ctrl+N")),
-                         this, [this]() { OnAddDownload(); });
-    file_menu->addAction(QStringLiteral("Add &Batch..."), QKeySequence(QStringLiteral("Ctrl+B")),
-                         this, &MainWindow::OnAddBatch);
+    add_menu_action(file_menu, QStringLiteral("&Add Download..."),
+                    QKeySequence(QStringLiteral("Ctrl+N")), [this]() { OnAddDownload(); });
+    add_menu_action(file_menu, QStringLiteral("Add &Batch..."),
+                    QKeySequence(QStringLiteral("Ctrl+B")), [this]() { OnAddBatch(); });
     file_menu->addSeparator();
-    file_menu->addAction(QStringLiteral("&Export History (JSON)..."), this,
-                         &MainWindow::OnExportHistory);
-    file_menu->addAction(QStringLiteral("&Import History (JSON)..."), this,
-                         &MainWindow::OnImportHistory);
+    add_menu_action(file_menu, QStringLiteral("&Export History (JSON)..."), {},
+                    [this]() { OnExportHistory(); });
+    add_menu_action(file_menu, QStringLiteral("&Import History (JSON)..."), {},
+                    [this]() { OnImportHistory(); });
     file_menu->addSeparator();
-    file_menu->addAction(QStringLiteral("&Quit"), QKeySequence::Quit, this, [this]() {
+    add_menu_action(file_menu, QStringLiteral("&Quit"), QKeySequence::Quit, [this]() {
         force_quit_ = true;
         close();
     });
 
     auto* downloads_menu = menuBar()->addMenu(QStringLiteral("&Downloads"));
-    downloads_menu->addAction(QStringLiteral("&Pause Selected"), this, &MainWindow::OnPauseSelected);
-    downloads_menu->addAction(QStringLiteral("&Resume Selected"), this, &MainWindow::OnResumeSelected);
-    downloads_menu->addAction(QStringLiteral("Re&try Selected"), this, &MainWindow::OnRetrySelected);
-    downloads_menu->addAction(QStringLiteral("&Cancel Selected"), this, &MainWindow::OnCancelSelected);
+    add_menu_action(downloads_menu, QStringLiteral("&Pause Selected"), {},
+                    [this]() { OnPauseSelected(); });
+    add_menu_action(downloads_menu, QStringLiteral("&Resume Selected"), {},
+                    [this]() { OnResumeSelected(); });
+    add_menu_action(downloads_menu, QStringLiteral("Re&try Selected"), {},
+                    [this]() { OnRetrySelected(); });
+    add_menu_action(downloads_menu, QStringLiteral("&Cancel Selected"), {},
+                    [this]() { OnCancelSelected(); });
     downloads_menu->addSeparator();
-    downloads_menu->addAction(QStringLiteral("Pause &All"), this, &MainWindow::OnPauseAll);
-    downloads_menu->addAction(QStringLiteral("Resume A&ll"), this, &MainWindow::OnResumeAll);
-    downloads_menu->addAction(QStringLiteral("Clear &Completed"), this, &MainWindow::OnClearCompleted);
+    add_menu_action(downloads_menu, QStringLiteral("Pause &All"), {}, [this]() { OnPauseAll(); });
+    add_menu_action(downloads_menu, QStringLiteral("Resume A&ll"), {}, [this]() { OnResumeAll(); });
+    add_menu_action(downloads_menu, QStringLiteral("Clear &Completed"), {},
+                    [this]() { OnClearCompleted(); });
 
     auto* tools_menu = menuBar()->addMenu(QStringLiteral("&Tools"));
-    tools_menu->addAction(QStringLiteral("&Media Stream Inspector..."), this,
-                          &MainWindow::OnOpenMediaInspector);
-    tools_menu->addAction(QStringLiteral("Download &Scheduler..."), this,
-                          &MainWindow::OnOpenScheduler);
-    tools_menu->addAction(QStringLiteral("&Browser Integration..."), this,
-                          &MainWindow::OnOpenBrowserIntegration);
+    add_menu_action(tools_menu, QStringLiteral("&Media Stream Inspector..."), {},
+                    [this]() { OnOpenMediaInspector(); });
+    add_menu_action(tools_menu, QStringLiteral("Download &Scheduler..."), {},
+                    [this]() { OnOpenScheduler(); });
+    add_menu_action(tools_menu, QStringLiteral("&Browser Integration..."), {},
+                    [this]() { OnOpenBrowserIntegration(); });
     tools_menu->addSeparator();
-    tools_menu->addAction(QStringLiteral("&Settings..."), QKeySequence::Preferences, this,
-                          &MainWindow::OnOpenSettings);
+    add_menu_action(tools_menu, QStringLiteral("&Settings..."), QKeySequence::Preferences,
+                    [this]() { OnOpenSettings(); });
 
     auto* help_menu = menuBar()->addMenu(QStringLiteral("&Help"));
-    help_menu->addAction(QStringLiteral("&About RDM..."), this, &MainWindow::OnOpenAbout);
+    add_menu_action(help_menu, QStringLiteral("&About RDM..."), {}, [this]() { OnOpenAbout(); });
 }
 
 void MainWindow::SetupToolBar() {
     auto* toolbar = addToolBar(QStringLiteral("Main Toolbar"));
     toolbar->setMovable(false);
 
-    toolbar->addAction(QStringLiteral("+ Add Download"), this, [this]() { OnAddDownload(); });
-    toolbar->addAction(QStringLiteral("Add Batch"), this, &MainWindow::OnAddBatch);
+    auto add_tb_action = [this, toolbar](const QString& label, auto&& fn) {
+        auto* act = toolbar->addAction(label);
+        connect(act, &QAction::triggered, this, std::forward<decltype(fn)>(fn));
+    };
+
+    add_tb_action(QStringLiteral("+ Add Download"), [this]() { OnAddDownload(); });
+    add_tb_action(QStringLiteral("Add Batch"), [this]() { OnAddBatch(); });
     toolbar->addSeparator();
-    toolbar->addAction(QStringLiteral("Resume"), this, &MainWindow::OnResumeSelected);
-    toolbar->addAction(QStringLiteral("Pause"), this, &MainWindow::OnPauseSelected);
-    toolbar->addAction(QStringLiteral("Delete"), this, &MainWindow::OnDeleteSelected);
+    add_tb_action(QStringLiteral("Resume"), [this]() { OnResumeSelected(); });
+    add_tb_action(QStringLiteral("Pause"), [this]() { OnPauseSelected(); });
+    add_tb_action(QStringLiteral("Delete"), [this]() { OnDeleteSelected(); });
     toolbar->addSeparator();
-    toolbar->addAction(QStringLiteral("Media"), this, &MainWindow::OnOpenMediaInspector);
-    toolbar->addAction(QStringLiteral("Scheduler"), this, &MainWindow::OnOpenScheduler);
-    toolbar->addAction(QStringLiteral("Browsers"), this, &MainWindow::OnOpenBrowserIntegration);
-    toolbar->addAction(QStringLiteral("Settings"), this, &MainWindow::OnOpenSettings);
+    add_tb_action(QStringLiteral("Media"), [this]() { OnOpenMediaInspector(); });
+    add_tb_action(QStringLiteral("Scheduler"), [this]() { OnOpenScheduler(); });
+    add_tb_action(QStringLiteral("Browsers"), [this]() { OnOpenBrowserIntegration(); });
+    add_tb_action(QStringLiteral("Settings"), [this]() { OnOpenSettings(); });
     toolbar->addSeparator();
 
     search_edit_ = new QLineEdit(this);
@@ -272,20 +293,25 @@ void MainWindow::SetupSystemTray() {
     }
 
     tray_menu_ = new QMenu(this);
-    tray_menu_->addAction(QStringLiteral("Show RDM"), this, [this]() {
+    auto* show_act = tray_menu_->addAction(QStringLiteral("Show RDM"));
+    connect(show_act, &QAction::triggered, this, [this]() {
         showNormal();
         raise();
         activateWindow();
     });
-    tray_menu_->addAction(QStringLiteral("Add Download..."), this, [this]() {
+    auto* add_act = tray_menu_->addAction(QStringLiteral("Add Download..."));
+    connect(add_act, &QAction::triggered, this, [this]() {
         showNormal();
         OnAddDownload();
     });
     tray_menu_->addSeparator();
-    tray_menu_->addAction(QStringLiteral("Pause All"), this, &MainWindow::OnPauseAll);
-    tray_menu_->addAction(QStringLiteral("Resume All"), this, &MainWindow::OnResumeAll);
+    auto* pause_all_act = tray_menu_->addAction(QStringLiteral("Pause All"));
+    connect(pause_all_act, &QAction::triggered, this, &MainWindow::OnPauseAll);
+    auto* resume_all_act = tray_menu_->addAction(QStringLiteral("Resume All"));
+    connect(resume_all_act, &QAction::triggered, this, &MainWindow::OnResumeAll);
     tray_menu_->addSeparator();
-    tray_menu_->addAction(QStringLiteral("Quit RDM"), this, [this]() {
+    auto* quit_act = tray_menu_->addAction(QStringLiteral("Quit RDM"));
+    connect(quit_act, &QAction::triggered, this, [this]() {
         force_quit_ = true;
         close();
     });
@@ -390,13 +416,13 @@ void MainWindow::StartBrowserIpcServer() {
             return resp;
         });
 
-    if (res.ok()) {
+    if (res.HasValue()) {
         ipc_label_->setText(QStringLiteral("Browser IPC: Ready"));
     } else {
         ipc_label_->setText(QStringLiteral("Browser IPC: Offline"));
         rdm::core::Logger::Instance().Log(
-            rdm::core::LogLevel::Warning, "ui",
-            "Browser IPC failed to start: " + res.error().message);
+            rdm::core::LogLevel::Warn, "ui",
+            "Browser IPC failed to start: " + res.GetError().message);
     }
 }
 
@@ -408,18 +434,18 @@ void MainWindow::AddUrlFromExternal(const QString& url, const QString& suggested
     req.max_connections = settings_.default_connections;
     req.start_immediately = true;
     auto res = manager_.AddDownload(req);
-    if (!res.ok()) {
+    if (!res) {
         ShowTrayNotice(QStringLiteral("Browser Capture Rejected"),
-                       QString::fromStdString(res.error().message));
+                       QString::fromStdString(res.GetError().message));
         return;
     }
-    if (res.value().is_duplicate) {
+    if (res.Value().is_duplicate) {
         ShowTrayNotice(QStringLiteral("Duplicate URL"),
                        QStringLiteral("Already tracked: %1")
-                           .arg(QString::fromStdString(res.value().item.filename)));
+                           .arg(QString::fromStdString(res.Value().item.filename)));
     } else {
         ShowTrayNotice(QStringLiteral("Download Queued"),
-                       QString::fromStdString(res.value().item.filename));
+                       QString::fromStdString(res.Value().item.filename));
     }
     RefreshTable();
 }
@@ -451,7 +477,7 @@ void MainWindow::dropEvent(QDropEvent* event) {
         dropped_url = event->mimeData()->text().trimmed();
     }
     if (!dropped_url.isEmpty() &&
-        rdm::security::ValidateDownloadUrl(dropped_url.toStdString()).ok()) {
+        rdm::security::ValidateAndParseUrl(dropped_url.toStdString()).HasValue()) {
         OnAddDownload(dropped_url);
         event->acceptProposedAction();
     }
@@ -467,16 +493,16 @@ void MainWindow::OnAddDownload(const QString& prefill_url) {
         return;
     }
     auto res = manager_.AddDownload(*req);
-    if (!res.ok()) {
+    if (!res) {
         QMessageBox::warning(this, QStringLiteral("Add Download Failed"),
-                             QString::fromStdString(res.error().message));
+                             QString::fromStdString(res.GetError().message));
         return;
     }
-    if (res.value().is_duplicate) {
+    if (res.Value().is_duplicate) {
         const auto choice = QMessageBox::question(
             this, QStringLiteral("Duplicate Download Detected"),
             QStringLiteral("This URL is already in your download list (%1). Download again anyway?")
-                .arg(QString::fromStdString(res.value().item.filename)));
+                .arg(QString::fromStdString(res.Value().item.filename)));
         if (choice == QMessageBox::Yes) {
             auto dup_req = *req;
             dup_req.allow_duplicate = true;
@@ -496,9 +522,9 @@ void MainWindow::OnAddBatch() {
         return;
     }
     auto res = manager_.AddBatch(requests);
-    if (!res.ok()) {
+    if (!res) {
         QMessageBox::warning(this, QStringLiteral("Batch Add Failed"),
-                             QString::fromStdString(res.error().message));
+                             QString::fromStdString(res.GetError().message));
     }
     RefreshTable();
 }
@@ -536,9 +562,9 @@ void MainWindow::OnOpenSettings() {
         ThemeManager::ApplyTheme(*app, settings_.theme_mode);
     }
     auto save_res = rdm::core::SaveSettingsFile(settings_path_, settings_);
-    if (!save_res.ok()) {
+    if (!save_res) {
         QMessageBox::warning(this, QStringLiteral("Save Settings"),
-                             QString::fromStdString(save_res.error().message));
+                             QString::fromStdString(save_res.GetError().message));
     }
 }
 
@@ -548,11 +574,11 @@ void MainWindow::OnOpenAbout() {
 }
 
 std::optional<std::string> MainWindow::SelectedDownloadId() const {
-    const auto index = table_view_->currentIndex();
-    if (!index.isValid()) {
+    const auto idx = table_view_->currentIndex();
+    if (!idx.isValid()) {
         return std::nullopt;
     }
-    const std::string id = table_model_->IdAt(index.row());
+    const std::string id = table_model_->IdAt(idx.row());
     if (id.empty()) {
         return std::nullopt;
     }
@@ -664,9 +690,9 @@ void MainWindow::OnExportHistory() {
         return;
     }
     const auto res = repository_.ExportHistoryJson(path.toStdString());
-    if (!res.ok()) {
+    if (!res) {
         QMessageBox::warning(this, QStringLiteral("Export Failed"),
-                             QString::fromStdString(res.error().message));
+                             QString::fromStdString(res.GetError().message));
     } else {
         statusBar()->showMessage(QStringLiteral("History exported successfully."), 3000);
     }
@@ -680,14 +706,14 @@ void MainWindow::OnImportHistory() {
         return;
     }
     const auto res = repository_.ImportHistoryJson(path.toStdString());
-    if (!res.ok()) {
+    if (!res) {
         QMessageBox::warning(this, QStringLiteral("Import Failed"),
-                             QString::fromStdString(res.error().message));
+                             QString::fromStdString(res.GetError().message));
     } else {
         (void)manager_.Initialize();
         RefreshTable();
         statusBar()->showMessage(
-            QStringLiteral("Imported %1 record(s).").arg(res.value()), 4000);
+            QStringLiteral("Imported %1 record(s).").arg(res.Value()), 4000);
     }
 }
 
@@ -718,16 +744,24 @@ void MainWindow::OnTableContextMenu(const QPoint& pos) {
         return;
     }
     QMenu menu(this);
-    menu.addAction(QStringLiteral("Resume"), this, &MainWindow::OnResumeSelected);
-    menu.addAction(QStringLiteral("Pause"), this, &MainWindow::OnPauseSelected);
-    menu.addAction(QStringLiteral("Retry"), this, &MainWindow::OnRetrySelected);
-    menu.addAction(QStringLiteral("Cancel"), this, &MainWindow::OnCancelSelected);
+    connect(menu.addAction(QStringLiteral("Resume")), &QAction::triggered, this,
+            &MainWindow::OnResumeSelected);
+    connect(menu.addAction(QStringLiteral("Pause")), &QAction::triggered, this,
+            &MainWindow::OnPauseSelected);
+    connect(menu.addAction(QStringLiteral("Retry")), &QAction::triggered, this,
+            &MainWindow::OnRetrySelected);
+    connect(menu.addAction(QStringLiteral("Cancel")), &QAction::triggered, this,
+            &MainWindow::OnCancelSelected);
     menu.addSeparator();
-    menu.addAction(QStringLiteral("Open File"), this, &MainWindow::OnOpenSelectedFile);
-    menu.addAction(QStringLiteral("Open Containing Folder"), this, &MainWindow::OnOpenSelectedFolder);
-    menu.addAction(QStringLiteral("Properties..."), this, &MainWindow::OnShowProperties);
+    connect(menu.addAction(QStringLiteral("Open File")), &QAction::triggered, this,
+            &MainWindow::OnOpenSelectedFile);
+    connect(menu.addAction(QStringLiteral("Open Containing Folder")), &QAction::triggered, this,
+            &MainWindow::OnOpenSelectedFolder);
+    connect(menu.addAction(QStringLiteral("Properties...")), &QAction::triggered, this,
+            &MainWindow::OnShowProperties);
     menu.addSeparator();
-    menu.addAction(QStringLiteral("Delete"), this, &MainWindow::OnDeleteSelected);
+    connect(menu.addAction(QStringLiteral("Delete")), &QAction::triggered, this,
+            &MainWindow::OnDeleteSelected);
     menu.exec(table_view_->viewport()->mapToGlobal(pos));
 }
 
@@ -740,10 +774,10 @@ void MainWindow::OnClipboardChanged() {
         return;
     }
     const QString text = clipboard->text().trimmed();
-    if (text.isEmpty() || text == last_clipboard_url_ || text.contains('\n')) {
+    if (text.isEmpty() || text == last_clipboard_url_ || text.contains(QLatin1Char('\n'))) {
         return;
     }
-    if (rdm::security::ValidateDownloadUrl(text.toStdString()).ok()) {
+    if (rdm::security::ValidateAndParseUrl(text.toStdString()).HasValue()) {
         last_clipboard_url_ = text;
         ShowTrayNotice(QStringLiteral("Downloadable URL Copied"),
                        QStringLiteral("Click Add Download to capture: %1").arg(text.left(80)));

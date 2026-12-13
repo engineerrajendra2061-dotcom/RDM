@@ -56,8 +56,11 @@ DownloadPropertiesDialog::DownloadPropertiesDialog(const rdm::downloads::Downloa
         const auto& seg = item.segments[i];
         const int r = static_cast<int>(i);
         seg_table->setItem(r, 0, new QTableWidgetItem(QStringLiteral("#%1").arg(seg.index + 1)));
-        seg_table->setItem(r, 1, new QTableWidgetItem(
-                                     QStringLiteral("%1 – %2").arg(seg.start_offset).arg(seg.end_offset)));
+        seg_table->setItem(
+            r, 1,
+            new QTableWidgetItem(QStringLiteral("%1 – %2")
+                                     .arg(static_cast<qulonglong>(seg.start_offset))
+                                     .arg(static_cast<qulonglong>(seg.end_offset))));
         seg_table->setItem(r, 2, new QTableWidgetItem(
                                      QStringLiteral("%1 / %2")
                                          .arg(QString::fromStdString(rdm::core::FormatBytes(seg.BytesDownloaded())),
