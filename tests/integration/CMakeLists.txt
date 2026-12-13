@@ -1,5 +1,6 @@
 add_executable(rdm_integration_tests
     test_engine_downloads.cpp
+    test_media_integration.cpp
     test_networking_http.cpp
     test_queue_scheduler.cpp
 )
@@ -20,6 +21,7 @@ target_link_libraries(rdm_integration_tests
         rdm::database
         rdm::queue
         rdm::scheduler
+        rdm::media
         GTest::gtest_main
 )
 

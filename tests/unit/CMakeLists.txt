@@ -9,6 +9,7 @@ add_executable(rdm_unit_tests
     test_downloads_meta_storage.cpp
     test_downloads_url_list.cpp
     test_engine_segment_planner.cpp
+    test_media_parsers.cpp
     test_networking_headers.cpp
     test_platform_file_ops.cpp
     test_platform_paths.cpp
@@ -26,6 +27,7 @@ target_link_libraries(rdm_unit_tests
         rdm::downloads
         rdm::engine
         rdm::database
+        rdm::media
         GTest::gtest_main
 )
 

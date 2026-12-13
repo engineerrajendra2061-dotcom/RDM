@@ -48,6 +48,7 @@ add_subdirectory(src/engine)
 add_subdirectory(src/database)
 add_subdirectory(src/queue)
 add_subdirectory(src/scheduler)
+add_subdirectory(src/media)
 add_subdirectory(src/app)
 
 if(RDM_BUILD_TESTS)
