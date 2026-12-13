@@ -28,6 +28,10 @@ target_link_libraries(rdm_browser
         Threads::Threads
 )
 
+if(WIN32)
+    target_link_libraries(rdm_browser PRIVATE advapi32)
+endif()
+
 rdm_apply_compiler_options(rdm_browser)
 rdm_apply_sanitizers(rdm_browser)
 

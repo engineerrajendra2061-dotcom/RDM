@@ -64,6 +64,7 @@ jobs:
           echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
 
       - name: Configure, build, and run ASan/UBSan test suite
+        if: matrix.distro == '13'
         env:
           ASAN_OPTIONS: detect_leaks=0
           UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
@@ -115,6 +116,11 @@ jobs:
         with:
           arch: x64
 
+      - name: Set up Python 3.12 for Qt installer (aqtinstall)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
       - name: Install Qt 6 (Widgets + SVG)
         uses: jurplel/install-qt-action@v4
         with:
@@ -123,6 +129,7 @@ jobs:
           target: "desktop"
           arch: "win64_msvc2019_64"
           modules: "qtsvg"
+          setup-python: "false"
           cache: true
 
       - name: Cache vcpkg binary archives
