@@ -1,0 +1,54 @@
+# Build directories & artifacts
+build/
+cmake-build-*/
+out/
+dist/
+*.deb
+*.exe
+*.msi
+*.AppImage
+
+# Compiled objects & binaries
+*.o
+*.obj
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.pdb
+*.ilk
+*.exp
+
+# CMake & Ninja generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+CTestTestfile.cmake
+Testing/
+.ninja_deps
+.ninja_log
+build.ninja
+
+# Packaging staging
+_CPack_Packages/
+packaging/debian/stage/
+packaging/windows/stage/
+
+# IDE / Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Runtime test artifacts & local databases
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.rdm.part
+*.rdm.meta
