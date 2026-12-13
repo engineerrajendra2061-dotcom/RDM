@@ -3,6 +3,7 @@ add_executable(rdm_unit_tests
     test_core_json.cpp
     test_core_settings.cpp
     test_core_speed_uuid.cpp
+    test_database_repository.cpp
     test_downloads_categorizer.cpp
     test_downloads_destination.cpp
     test_downloads_meta_storage.cpp
@@ -24,6 +25,7 @@ target_link_libraries(rdm_unit_tests
         rdm::networking
         rdm::downloads
         rdm::engine
+        rdm::database
         GTest::gtest_main
 )
 

@@ -1,6 +1,7 @@
 add_executable(rdm_integration_tests
     test_engine_downloads.cpp
     test_networking_http.cpp
+    test_queue_scheduler.cpp
 )
 
 target_include_directories(rdm_integration_tests
@@ -16,6 +17,9 @@ target_link_libraries(rdm_integration_tests
         rdm::networking
         rdm::downloads
         rdm::engine
+        rdm::database
+        rdm::queue
+        rdm::scheduler
         GTest::gtest_main
 )
 
