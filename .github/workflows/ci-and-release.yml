@@ -116,20 +116,13 @@ jobs:
         with:
           arch: x64
 
-      - name: Set up Python 3.12 for Qt installer (aqtinstall)
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Install Qt 6 (Widgets + SVG)
+      - name: Install Qt 6 (Widgets + SVG bundled in base)
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.7.2"
           host: "windows"
           target: "desktop"
           arch: "win64_msvc2019_64"
-          modules: "qtsvg"
-          setup-python: "false"
           cache: true
 
       - name: Cache vcpkg binary archives
