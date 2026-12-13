@@ -43,6 +43,7 @@ add_subdirectory(src/security)
 add_subdirectory(src/platform)
 add_subdirectory(src/networking)
 add_subdirectory(src/downloads)
+add_subdirectory(src/engine)
 add_subdirectory(src/app)
 
 if(RDM_BUILD_TESTS)

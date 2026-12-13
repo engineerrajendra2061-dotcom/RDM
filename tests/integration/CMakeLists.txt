@@ -1,4 +1,5 @@
 add_executable(rdm_integration_tests
+    test_engine_downloads.cpp
     test_networking_http.cpp
 )
 
@@ -13,6 +14,8 @@ target_link_libraries(rdm_integration_tests
         rdm::security
         rdm::platform
         rdm::networking
+        rdm::downloads
+        rdm::engine
         GTest::gtest_main
 )
 
