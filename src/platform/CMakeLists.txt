@@ -1,9 +1,11 @@
 if(WIN32)
     set(RDM_PLATFORM_SOURCES
+        windows/file_ops_windows.cpp
         windows/paths_windows.cpp
     )
 elseif(UNIX)
     set(RDM_PLATFORM_SOURCES
+        linux/file_ops_linux.cpp
         linux/paths_linux.cpp
     )
 else()

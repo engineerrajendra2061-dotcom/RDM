@@ -12,7 +12,7 @@ inline constexpr int kAppVersionMajor = 0;
 inline constexpr int kAppVersionMinor = 1;
 inline constexpr int kAppVersionPatch = 0;
 
-[[nodiscard]] inline constexpr std::string_view PlatformName() noexcept {
+[[nodiscard]] constexpr std::string_view PlatformName() noexcept {
 #if defined(_WIN32)
     return "Windows";
 #elif defined(__linux__)

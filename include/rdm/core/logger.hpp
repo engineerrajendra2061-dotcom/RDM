@@ -20,6 +20,11 @@ class Logger {
 public:
     static Logger& Instance();
 
+    Logger(const Logger&) = delete;
+    Logger& operator=(const Logger&) = delete;
+    Logger(Logger&&) = delete;
+    Logger& operator=(Logger&&) = delete;
+
     void SetLevel(LogLevel level) noexcept;
     [[nodiscard]] LogLevel Level() const noexcept;
 
@@ -31,8 +36,6 @@ public:
 private:
     Logger() = default;
     ~Logger() = default;
-    Logger(const Logger&) = delete;
-    Logger& operator=(const Logger&) = delete;
 
     mutable std::mutex mutex_;
     LogLevel level_{LogLevel::Info};

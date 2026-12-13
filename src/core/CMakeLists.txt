@@ -1,6 +1,10 @@
 add_library(rdm_core STATIC
     formatting.cpp
+    json.cpp
     logger.cpp
+    settings.cpp
+    speed_meter.cpp
+    uuid.cpp
 )
 
 add_library(rdm::core ALIAS rdm_core)

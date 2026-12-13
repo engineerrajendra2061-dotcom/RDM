@@ -8,7 +8,7 @@
 
 namespace rdm::core {
 
-enum class ErrorCode : std::uint16_t {
+enum class ErrorCode : std::uint8_t {
     Ok = 0,
     InvalidArgument,
     InvalidUrl,
@@ -92,7 +92,11 @@ public:
     }
 
     [[nodiscard]] const Error& GetError() const& {
-        return *error_;
+        if (!error_.has_value()) {
+            static const Error kOkError{ErrorCode::Ok, ""};
+            return kOkError;
+        }
+        return error_.value();
     }
 
 private:

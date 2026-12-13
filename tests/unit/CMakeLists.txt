@@ -1,5 +1,9 @@
 add_executable(rdm_unit_tests
     test_core_formatting.cpp
+    test_core_json.cpp
+    test_core_settings.cpp
+    test_core_speed_uuid.cpp
+    test_platform_file_ops.cpp
     test_platform_paths.cpp
     test_security_filename.cpp
     test_security_sha256.cpp

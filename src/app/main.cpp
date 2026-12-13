@@ -85,7 +85,7 @@ int main(int argc, char* argv[]) {
     main_window.setCentralWidget(status_banner);
     main_window.show();
 
-    return app.exec();
+    return QApplication::exec();
 #else
     std::cout << "RDM built in headless mode (RDM_BUILD_UI=OFF). Use --help for options.\n";
     return 0;
