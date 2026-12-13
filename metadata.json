@@ -1,0 +1,5 @@
+{
+  "name": "RDM — Rapid Download Manager",
+  "description": "Universal multi-connection download manager with segmented HTTP Range transfers, HLS/DASH media inspection, scheduling, and SHA-256 verification.",
+  "requestFramePermissions": []
+}
