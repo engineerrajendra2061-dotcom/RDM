@@ -3,6 +3,7 @@ add_executable(rdm_unit_tests
     test_core_json.cpp
     test_core_settings.cpp
     test_core_speed_uuid.cpp
+    test_networking_headers.cpp
     test_platform_file_ops.cpp
     test_platform_paths.cpp
     test_security_filename.cpp
@@ -15,6 +16,7 @@ target_link_libraries(rdm_unit_tests
         rdm::core
         rdm::security
         rdm::platform
+        rdm::networking
         GTest::gtest_main
 )
 
