@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>RDM Extension</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+      width: 310px;
+      margin: 0;
+      padding: 14px;
+      background: #0f172a;
+      color: #f1f5f9;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+    }
+    .title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.2px;
+    }
+    .badge {
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-weight: 600;
+      background: #334155;
+      color: #cbd5e1;
+    }
+    .badge.ok {
+      background: #14532d;
+      color: #86efac;
+    }
+    .badge.err {
+      background: #7f1d1d;
+      color: #fca5a5;
+    }
+    .card {
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+    label.toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .row {
+      display: flex;
+      gap: 6px;
+      margin-top: 6px;
+    }
+    input[type="url"] {
+      flex: 1;
+      padding: 7px 8px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 12px;
+    }
+    button {
+      padding: 7px 11px;
+      border-radius: 6px;
+      border: none;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    .status-text {
+      font-size: 11.5px;
+      color: #94a3b8;
+      margin-top: 6px;
+      word-break: break-word;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <div class="title">RDM — Rapid Download Manager</div>
+    <span id="hostBadge" class="badge">Checking…</span>
+  </div>
+
+  <div class="card">
+    <label class="toggle">
+      <span>Intercept browser downloads</span>
+      <input id="interceptToggle" type="checkbox">
+    </label>
+    <div class="status-text" id="statsLine">Checking RDM queue…</div>
+  </div>
+
+  <div class="card">
+    <div style="font-size: 12.5px; font-weight: 600;">Quick Send URL to RDM</div>
+    <div class="row">
+      <input id="urlInput" type="url" placeholder="https://example.com/file.zip">
+      <button id="sendBtn" type="button">Download</button>
+    </div>
+    <div class="status-text" id="feedback"></div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
