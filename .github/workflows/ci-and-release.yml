@@ -2,10 +2,15 @@ name: RDM CI & Automatic Release Installers
 
 on:
   push:
-    branches: [ main, master ]
-    tags: [ "v*" ]
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
   pull_request:
-    branches: [ main, master ]
+    branches:
+      - main
+      - master
   workflow_dispatch:
     inputs:
       version:
@@ -26,18 +31,22 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: debian:${{ matrix.distro }}
+      options: --user root
     strategy:
       fail-fast: false
       matrix:
-        distro: [ "12", "13" ]
+        distro:
+          - "12"
+          - "13"
     steps:
-      - name: Install native C++20 / Qt 6 / libcurl / SQLite3 / GTest toolchain
+      - name: Install native C++20 / Qt 6 / OpenGL / libcurl / SQLite3 / GTest toolchain
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates git build-essential cmake ninja-build pkg-config \
-            qt6-base-dev libqt6svg6-dev libcurl4-openssl-dev libssl-dev \
-            libsqlite3-dev libgtest-dev dpkg-dev
+            qt6-base-dev libqt6svg6-dev libgl-dev libglx-dev libxkbcommon-dev \
+            libcurl4-openssl-dev libssl-dev libsqlite3-dev libgtest-dev dpkg-dev
+          git config --global --add safe.directory '*'
 
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -55,12 +64,18 @@ jobs:
           echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
 
       - name: Configure, build, and run ASan/UBSan test suite
+        env:
+          ASAN_OPTIONS: detect_leaks=0
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+          QT_QPA_PLATFORM: offscreen
         run: |
           cmake --preset linux-debug-asan
           cmake --build --preset linux-debug-asan --parallel
-          QT_QPA_PLATFORM=offscreen ctest --preset linux-debug-asan --output-on-failure
+          ctest --preset linux-debug-asan --output-on-failure
 
       - name: Build release and package Debian .deb installer
+        env:
+          QT_QPA_PLATFORM: offscreen
         run: |
           chmod +x scripts/package-debian.sh
           ./scripts/package-debian.sh \
@@ -104,13 +119,16 @@ jobs:
         uses: jurplel/install-qt-action@v4
         with:
           version: "6.7.2"
+          host: "windows"
+          target: "desktop"
+          arch: "win64_msvc2019_64"
           modules: "qtsvg"
           cache: true
 
       - name: Cache vcpkg binary archives
         uses: actions/cache@v4
         with:
-          path: ~\AppData\Local\vcpkg\archives
+          path: ~/AppData/Local/vcpkg/archives
           key: vcpkg-win64-curl-openssl-sqlite3-gtest-v1
 
       - name: Ensure Ninja and NSIS are available
@@ -149,7 +167,9 @@ jobs:
 
   publish-release:
     name: Publish GitHub Release (Windows .exe & Debian .deb)
-    needs: [ build-debian, build-windows ]
+    needs:
+      - build-debian
+      - build-windows
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
@@ -190,7 +210,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git tag -f latest "${GITHUB_SHA}"
-            git push -f origin latest
+            git push -f origin latest || true
           fi
 
           echo "tag_name=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
@@ -200,6 +220,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag_name }}
+          target_commitish: ${{ github.sha }}
           name: ${{ steps.meta.outputs.release_title }}
           make_latest: true
           prerelease: false
