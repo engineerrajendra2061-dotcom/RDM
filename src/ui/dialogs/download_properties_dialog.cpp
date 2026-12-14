@@ -43,7 +43,9 @@ DownloadPropertiesDialog::DownloadPropertiesDialog(const rdm::downloads::Downloa
     root->addLayout(form);
 
     root->addWidget(new QLabel(
-        QStringLiteral("Multi-Connection Segments (%1)").arg(item.segments.size()), this));
+        QStringLiteral("Multi-Connection Segments (%1)")
+            .arg(static_cast<qulonglong>(item.segments.size())),
+        this));
 
     auto* seg_table = new QTableWidget(static_cast<int>(item.segments.size()), 4, this);
     seg_table->setHorizontalHeaderLabels(

@@ -13,6 +13,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+$PSNativeCommandUseErrorActionPreference = $false
 
 function Invoke-Checked {
     param(
@@ -20,8 +21,24 @@ function Invoke-Checked {
         [string[]]$Arguments = @()
     )
     Write-Host "    > $Exe $($Arguments -join ' ')"
-    & $Exe @Arguments
+    $OutputLines = New-Object System.Collections.Generic.List[string]
+    & $Exe @Arguments 2>&1 | ForEach-Object {
+        $line = $_.ToString()
+        Write-Host $line
+        $OutputLines.Add($line)
+    }
     if ($LASTEXITCODE -ne 0) {
+        $Interesting = $OutputLines | Where-Object {
+            $_ -match '(error |ERROR|FAILED|fatal|LNK\d+|C\d{4}|Could NOT find|CMake Error|Expected:|Actual:)'
+        } | Select-Object -Last 15
+        if ($null -eq $Interesting -or $Interesting.Count -eq 0) {
+            $Interesting = $OutputLines | Select-Object -Last 15
+        }
+        $Summary = ($Interesting -join " | ")
+        if ($Summary.Length -gt 1500) {
+            $Summary = $Summary.Substring(0, 1500)
+        }
+        Write-Host "::error::$Exe failed (exit $LASTEXITCODE): $Summary"
         throw "Command failed with exit code ${LASTEXITCODE}: $Exe $($Arguments -join ' ')"
     }
 }
@@ -44,11 +61,15 @@ if ([string]::IsNullOrWhiteSpace($ToolchainFile)) {
 }
 
 # Auto-detect Qt prefix if not passed explicitly
-if ([string]::IsNullOrWhiteSpace($QtPrefix) -and -not [string]::IsNullOrWhiteSpace($env:Qt6_DIR)) {
-    $QtPrefix = $env:Qt6_DIR
+if ([string]::IsNullOrWhiteSpace($QtPrefix)) {
+    if (-not [string]::IsNullOrWhiteSpace($env:QT_ROOT_DIR) -and (Test-Path $env:QT_ROOT_DIR)) {
+        $QtPrefix = $env:QT_ROOT_DIR
+    } elseif (-not [string]::IsNullOrWhiteSpace($env:Qt6_DIR) -and (Test-Path $env:Qt6_DIR)) {
+        $QtPrefix = $env:Qt6_DIR
+    }
 }
 
-# Ensure vcpkg runtime DLLs are on PATH during build (gtest_discover_tests) and CTest
+# Ensure vcpkg runtime DLLs and Qt bin are on PATH during build (gtest_discover_tests) and CTest
 $VcpkgBinDir = ""
 if (-not [string]::IsNullOrWhiteSpace($env:VCPKG_INSTALLATION_ROOT)) {
     $CandidateBin = Join-Path $env:VCPKG_INSTALLATION_ROOT "installed\x64-windows\bin"
@@ -57,10 +78,16 @@ if (-not [string]::IsNullOrWhiteSpace($env:VCPKG_INSTALLATION_ROOT)) {
         $env:PATH = "$VcpkgBinDir;$env:PATH"
     }
 }
+if (-not [string]::IsNullOrWhiteSpace($QtPrefix)) {
+    $QtBinDir = Join-Path $QtPrefix "bin"
+    if (Test-Path $QtBinDir) {
+        $env:PATH = "$QtBinDir;$env:PATH"
+    }
+}
 
 Push-Location $RepoRoot
 try {
-    Write-Host "==> Configuring CMake preset: $Preset"
+    Write-Host "==> Configuring CMake preset: $Preset (QtPrefix=$QtPrefix)"
     $ConfigureArgs = @("--preset", $Preset)
     if (-not [string]::IsNullOrWhiteSpace($ToolchainFile)) {
         $ConfigureArgs += "-DCMAKE_TOOLCHAIN_FILE=$ToolchainFile"

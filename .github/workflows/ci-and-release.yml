@@ -125,8 +125,9 @@ jobs:
           arch: "win64_msvc2019_64"
           cache: true
 
-      - name: Cache vcpkg binary archives
-        uses: actions/cache@v4
+      - name: Restore vcpkg binary cache
+        id: vcpkg-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/AppData/Local/vcpkg/archives
           key: vcpkg-win64-curl-openssl-sqlite3-gtest-v1
@@ -150,6 +151,13 @@ jobs:
             openssl:x64-windows `
             sqlite3:x64-windows `
             gtest:x64-windows
+
+      - name: Save vcpkg binary cache
+        if: steps.vcpkg-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/AppData/Local/vcpkg/archives
+          key: vcpkg-win64-curl-openssl-sqlite3-gtest-v1
 
       - name: Build, test, and package RDM-Setup.exe
         shell: pwsh
