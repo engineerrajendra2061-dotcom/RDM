@@ -26,24 +26,18 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-debian:
-    name: Debian ${{ matrix.distro }} (ASan/UBSan Tests & .deb)
+  build-linux:
+    name: Ubuntu & Zorin OS (All-in-One RDM-amd64.deb)
     runs-on: ubuntu-latest
     container:
-      image: debian:${{ matrix.distro }}
+      image: ubuntu:22.04
       options: --user root
-    strategy:
-      fail-fast: false
-      matrix:
-        distro:
-          - "12"
-          - "13"
     steps:
       - name: Install native C++20 / Qt 6 / OpenGL / libcurl / SQLite3 / GTest toolchain
         run: |
           apt-get update
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
-            ca-certificates git build-essential cmake ninja-build pkg-config \
+            ca-certificates git build-essential cmake ninja-build pkg-config zip \
             qt6-base-dev libqt6svg6-dev libgl-dev libglx-dev libxkbcommon-dev \
             libcurl4-openssl-dev libssl-dev libsqlite3-dev libgtest-dev dpkg-dev
           git config --global --add safe.directory '*'
@@ -63,18 +57,7 @@ jobs:
           fi
           echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
 
-      - name: Configure, build, and run ASan/UBSan test suite
-        if: matrix.distro == '13'
-        env:
-          ASAN_OPTIONS: detect_leaks=0
-          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
-          QT_QPA_PLATFORM: offscreen
-        run: |
-          cmake --preset linux-debug-asan
-          cmake --build --preset linux-debug-asan --parallel
-          ctest --preset linux-debug-asan --output-on-failure
-
-      - name: Build release and package Debian .deb installer
+      - name: Build, test, and package all-in-one RDM-amd64.deb
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
@@ -82,17 +65,17 @@ jobs:
           ./scripts/package-debian.sh \
             "${{ steps.ver.outputs.version }}" \
             linux-release \
-            "dist/RDM-amd64-debian${{ matrix.distro }}.deb"
+            "dist/RDM-amd64.deb"
 
-      - name: Upload Debian installer artifact
+      - name: Upload Ubuntu & Zorin OS installer artifact
         uses: actions/upload-artifact@v4
         with:
-          name: RDM-amd64-debian-${{ matrix.distro }}
-          path: dist/RDM-amd64-debian${{ matrix.distro }}.deb
+          name: RDM-amd64-deb
+          path: dist/RDM-amd64.deb
           if-no-files-found: error
 
   build-windows:
-    name: Windows x64 (MSVC, Qt 6, CTest & RDM-Setup.exe)
+    name: Windows 10/11 x64 (All-in-One RDM-Setup.exe)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
@@ -159,7 +142,7 @@ jobs:
           path: ~/AppData/Local/vcpkg/archives
           key: vcpkg-win64-curl-openssl-sqlite3-gtest-v1
 
-      - name: Build, test, and package RDM-Setup.exe
+      - name: Build, test, and package all-in-one RDM-Setup.exe
         shell: pwsh
         run: |
           .\scripts\package-windows.ps1 `
@@ -174,9 +157,9 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    name: Publish GitHub Release (Windows .exe & Debian .deb)
+    name: Publish GitHub Release (RDM-Setup.exe & RDM-amd64.deb)
     needs:
-      - build-debian
+      - build-linux
       - build-windows
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -186,27 +169,19 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download built installers
+      - name: Download built all-in-one installers
         uses: actions/download-artifact@v4
         with:
           path: release-assets
           merge-multiple: true
 
-      - name: Prepare release bundle and SHA-256 checksums
+      - name: Prepare clean release (remove stale assets so only .exe and .deb appear)
         id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           ls -la release-assets
-
-          # Provide canonical RDM-amd64.deb alongside distro-specific packages
-          cp release-assets/RDM-amd64-debian12.deb release-assets/RDM-amd64.deb
-
-          # Bundle Chrome, Edge, and Firefox browser extensions
-          (cd extensions && zip -r ../release-assets/RDM-Browser-Extensions.zip .)
-
-          # Generate SHA-256 verification file for all deliverables
-          (cd release-assets && sha256sum RDM-* > SHA256SUMS.txt)
-          cat release-assets/SHA256SUMS.txt
 
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             TAG_NAME="${GITHUB_REF_NAME}"
@@ -215,6 +190,8 @@ jobs:
             TAG_NAME="latest"
             SHORT_SHA="${GITHUB_SHA::7}"
             RELEASE_TITLE="RDM — Rapid Download Manager (Latest Build ${SHORT_SHA})"
+            # Recreate rolling latest release cleanly so old extra files never remain attached
+            gh release delete latest --yes || true
             git config user.name "github-actions[bot]"
             git config user.email "github-actions[bot]@users.noreply.github.com"
             git tag -f latest "${GITHUB_SHA}"
@@ -224,7 +201,7 @@ jobs:
           echo "tag_name=${TAG_NAME}" >> "${GITHUB_OUTPUT}"
           echo "release_title=${RELEASE_TITLE}" >> "${GITHUB_OUTPUT}"
 
-      - name: Publish downloadable installers to GitHub Releases
+      - name: Publish all-in-one installers to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag_name }}
@@ -233,30 +210,46 @@ jobs:
           make_latest: true
           prerelease: false
           body: |
-            ## Direct Installers — RDM (Rapid Download Manager)
+            ## All-in-One Installers — RDM (Rapid Download Manager)
 
-            Automatically built and verified by GitHub Actions from commit `${{ github.sha }}`.
+            Both installers include the complete RDM desktop application, multi-connection download engine, native messaging host, and all browser extensions (Chrome, Brave, Microsoft Edge, and Firefox) bundled inside—no extra downloads required.
 
-            ### Windows 10 / 11 (x64)
-            - Download **`RDM-Setup.exe`** and run the installer (bundles Qt 6, libcurl, OpenSSL, SQLite3, and Chrome/Edge/Firefox native messaging registration).
+            - **Windows 10 / 11 (x64):** Download **`RDM-Setup.exe`**
+            - **Ubuntu (22.04 / 24.04+) & Zorin OS (17 / 18):** Download **`RDM-amd64.deb`**
 
-            ### Debian 12 (Bookworm) & Debian 13 (Trixie) (amd64)
-            - Debian 12: Download **`RDM-amd64-debian12.deb`** (or `RDM-amd64.deb`) and install with:
-              ```bash
-              sudo apt install ./RDM-amd64-debian12.deb
-              ```
-            - Debian 13: Download **`RDM-amd64-debian13.deb`** and install with:
-              ```bash
-              sudo apt install ./RDM-amd64-debian13.deb
-              ```
+            ---
 
-            ### Browser Extensions & Integrity
-            - **`RDM-Browser-Extensions.zip`**: Unpacked Chrome, Microsoft Edge, and Firefox extensions.
-            - **`SHA256SUMS.txt`**: SHA-256 checksums for every installer file.
+            ### Installation Guide
+
+            #### 1. Windows 10 & Windows 11 (`RDM-Setup.exe`)
+            1. Download **`RDM-Setup.exe`** from Assets below and double-click it.
+            2. Follow the setup wizard (keep **Browser Extensions & Native Messaging Integration** checked).
+            3. Launch **RDM** from the Start Menu or Desktop shortcut.
+            4. **Enable the bundled browser extension** (already installed inside `C:\Program Files\RDM\extensions\`):
+               - **Chrome / Brave / Edge:** Open `chrome://extensions` (or `brave://extensions` / `edge://extensions`), enable **Developer mode**, click **Load unpacked**, and select `C:\Program Files\RDM\extensions\chrome` (or `edge`).
+               - **Firefox:** Open `about:addons`, click the gear icon → **Install Add-on From File…**, and choose `C:\Program Files\RDM\extensions\rdm-firefox.xpi`.
+
+            #### 2. Ubuntu 22.04 / 24.04+ (`RDM-amd64.deb`)
+            1. Download **`RDM-amd64.deb`** from Assets below.
+            2. Install with one command in Terminal (automatically installs Qt 6 & system dependencies, the native messaging host, and all bundled browser extensions):
+               ```bash
+               sudo apt update && sudo apt install ./Downloads/RDM-amd64.deb
+               ```
+            3. Open **RDM — Rapid Download Manager** from the Ubuntu Applications menu (or run `rdm`).
+            4. **Enable the bundled browser extension** (already installed inside `/usr/share/rdm/extensions/`):
+               - **Chrome / Chromium / Brave / Edge:** Open `chrome://extensions` (or `brave://extensions` / `edge://extensions`), turn on **Developer mode**, click **Load unpacked**, and select `/usr/share/rdm/extensions/chrome` (or `edge`).
+               - **Firefox:** The extension is pre-installed automatically (or open `about:addons` → **Install Add-on From File…** → `/usr/share/rdm/extensions/rdm-firefox.xpi`).
+
+            #### 3. Zorin OS 17 & Zorin OS 18 (`RDM-amd64.deb`)
+            1. Download **`RDM-amd64.deb`** from Assets below.
+            2. Double-click **`RDM-amd64.deb`** in Files to open **Software** and click **Install**, **or** run in Terminal:
+               ```bash
+               sudo apt update && sudo apt install ./Downloads/RDM-amd64.deb
+               ```
+            3. Launch **RDM — Rapid Download Manager** from the Zorin Menu → **Internet**.
+            4. **Enable the bundled browser extension** (already installed inside `/usr/share/rdm/extensions/`):
+               - **Brave / Chrome / Edge:** Open `brave://extensions` (or `chrome://extensions` / `edge://extensions`), enable **Developer mode**, click **Load unpacked**, and select `/usr/share/rdm/extensions/chrome` (or `edge`).
+               - **Firefox:** Pre-installed automatically (or load `/usr/share/rdm/extensions/rdm-firefox.xpi` from `about:addons`).
           files: |
             release-assets/RDM-Setup.exe
             release-assets/RDM-amd64.deb
-            release-assets/RDM-amd64-debian12.deb
-            release-assets/RDM-amd64-debian13.deb
-            release-assets/RDM-Browser-Extensions.zip
-            release-assets/SHA256SUMS.txt

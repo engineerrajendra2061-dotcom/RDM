@@ -179,8 +179,19 @@ try {
         }
     }
 
-    # Copy browser extensions and license
-    Copy-Item -Path (Join-Path $RepoRoot "extensions") -Destination (Join-Path $StageDir "extensions") -Recurse -Force
+    # Copy browser extensions (Chrome, Brave, Edge, Firefox) and build ready-to-install Firefox XPI inside installer
+    $ShareDir = Join-Path $StageDir "share"
+    if (Test-Path $ShareDir) { Remove-Item -Recurse -Force $ShareDir }
+    $StageExtDir = Join-Path $StageDir "extensions"
+    if (Test-Path $StageExtDir) { Remove-Item -Recurse -Force $StageExtDir }
+    Copy-Item -Path (Join-Path $RepoRoot "extensions") -Destination $StageExtDir -Recurse -Force
+    $FirefoxExtSrc = Join-Path $RepoRoot "extensions\firefox"
+    if (Test-Path $FirefoxExtSrc) {
+        $FirefoxZipTmp = Join-Path $StageExtDir "rdm-firefox.zip"
+        $FirefoxXpiOut = Join-Path $StageExtDir "rdm-firefox.xpi"
+        Compress-Archive -Path (Join-Path $FirefoxExtSrc "*") -DestinationPath $FirefoxZipTmp -Force
+        Move-Item -Path $FirefoxZipTmp -Destination $FirefoxXpiOut -Force
+    }
     Copy-Item -Path (Join-Path $RepoRoot "LICENSE") -Destination $StageDir -Force
 
     # Locate NSIS compiler

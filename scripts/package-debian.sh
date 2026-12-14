@@ -32,7 +32,7 @@ if [[ "${SKIP_TESTS}" != "1" ]]; then
     QT_QPA_PLATFORM=offscreen ctest --preset "${PRESET}" --output-on-failure
 fi
 
-echo "==> Staging Debian package hierarchy in ${STAGE_DIR}"
+echo "==> Staging all-in-one Debian/Ubuntu/Zorin OS package in ${STAGE_DIR}"
 rm -rf "${STAGE_DIR}"
 mkdir -p "${STAGE_DIR}/DEBIAN" "$(dirname "${OUT_DEB}")"
 
@@ -45,10 +45,21 @@ for bin in rdm rdm-native-host; do
     fi
 done
 
-# Install native messaging manifests for system-wide Linux Chrome, Chromium, Edge, and Firefox
+# Bundle packaged Firefox XPI inside /usr/share/rdm/extensions AND system-wide Mozilla extensions dir
+if command -v zip >/dev/null 2>&1 && [[ -d "${REPO_ROOT}/extensions/firefox" ]]; then
+    mkdir -p \
+        "${STAGE_DIR}/usr/share/rdm/extensions" \
+        "${STAGE_DIR}/usr/share/mozilla/extensions/{ec8030f7-c20a-464f-9b0e-13a3a9e97384}"
+    (cd "${REPO_ROOT}/extensions/firefox" && zip -q -r "${STAGE_DIR}/usr/share/rdm/extensions/rdm-firefox.xpi" .)
+    cp "${STAGE_DIR}/usr/share/rdm/extensions/rdm-firefox.xpi" \
+       "${STAGE_DIR}/usr/share/mozilla/extensions/{ec8030f7-c20a-464f-9b0e-13a3a9e97384}/rdm@rdm-project.org.xpi"
+fi
+
+# Install system-wide Native Messaging host manifests for Chrome, Chromium, Brave, Edge, and Firefox
 mkdir -p \
     "${STAGE_DIR}/etc/opt/chrome/native-messaging-hosts" \
     "${STAGE_DIR}/etc/chromium/native-messaging-hosts" \
+    "${STAGE_DIR}/etc/brave/native-messaging-hosts" \
     "${STAGE_DIR}/etc/opt/edge/native-messaging-hosts" \
     "${STAGE_DIR}/usr/lib/mozilla/native-messaging-hosts"
 
@@ -59,12 +70,14 @@ cat > "${STAGE_DIR}/etc/opt/chrome/native-messaging-hosts/org.rdm.native_host.js
   "path": "/usr/bin/rdm-native-host",
   "type": "stdio",
   "allowed_origins": [
-    "chrome-extension://rdmextensionidplaceholder0000000/"
+    "chrome-extension://rdmcompanionextensionid00000000/"
   ]
 }
 EOF
 cp "${STAGE_DIR}/etc/opt/chrome/native-messaging-hosts/org.rdm.native_host.json" \
    "${STAGE_DIR}/etc/chromium/native-messaging-hosts/org.rdm.native_host.json"
+cp "${STAGE_DIR}/etc/opt/chrome/native-messaging-hosts/org.rdm.native_host.json" \
+   "${STAGE_DIR}/etc/brave/native-messaging-hosts/org.rdm.native_host.json"
 cp "${STAGE_DIR}/etc/opt/chrome/native-messaging-hosts/org.rdm.native_host.json" \
    "${STAGE_DIR}/etc/opt/edge/native-messaging-hosts/org.rdm.native_host.json"
 
@@ -75,7 +88,7 @@ cat > "${STAGE_DIR}/usr/lib/mozilla/native-messaging-hosts/org.rdm.native_host.j
   "path": "/usr/bin/rdm-native-host",
   "type": "stdio",
   "allowed_extensions": [
-    "rdm-extension@rdm.org"
+    "rdm@rdm-project.org"
   ]
 }
 EOF

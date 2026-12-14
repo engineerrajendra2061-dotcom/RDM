@@ -68,7 +68,7 @@ Section "Desktop Shortcut" SecDesktop
   CreateShortCut "$DESKTOP\${PRODUCT_NAME}.lnk" "$INSTDIR\rdm.exe"
 SectionEnd
 
-Section "Browser Native Messaging Integration" SecBrowser
+Section "Browser Extensions & Native Messaging Integration" SecBrowser
   ; Write manifests dynamically using the user's chosen $INSTDIR (escaped for JSON)
   CreateDirectory "$INSTDIR\manifests"
   ${WordReplace} "$INSTDIR\rdm-native-host.exe" "\" "\\" "+" $R0
@@ -80,12 +80,13 @@ Section "Browser Native Messaging Integration" SecBrowser
   FileWrite $R1 '  "path": "$R0",$\r$\n'
   FileWrite $R1 '  "type": "stdio",$\r$\n'
   FileWrite $R1 '  "allowed_origins": [$\r$\n'
-  FileWrite $R1 '    "chrome-extension://rdmextensionidplaceholder0000000/"$\r$\n'
+  FileWrite $R1 '    "chrome-extension://rdmcompanionextensionid00000000/"$\r$\n'
   FileWrite $R1 '  ]$\r$\n'
   FileWrite $R1 '}$\r$\n'
   FileClose $R1
 
   CopyFiles /SILENT "$INSTDIR\manifests\chrome_${NATIVE_HOST_NAME}.json" "$INSTDIR\manifests\edge_${NATIVE_HOST_NAME}.json"
+  CopyFiles /SILENT "$INSTDIR\manifests\chrome_${NATIVE_HOST_NAME}.json" "$INSTDIR\manifests\brave_${NATIVE_HOST_NAME}.json"
 
   FileOpen $R1 "$INSTDIR\manifests\firefox_${NATIVE_HOST_NAME}.json" w
   FileWrite $R1 '{$\r$\n'
@@ -94,14 +95,15 @@ Section "Browser Native Messaging Integration" SecBrowser
   FileWrite $R1 '  "path": "$R0",$\r$\n'
   FileWrite $R1 '  "type": "stdio",$\r$\n'
   FileWrite $R1 '  "allowed_extensions": [$\r$\n'
-  FileWrite $R1 '    "rdm-extension@rdm.org"$\r$\n'
+  FileWrite $R1 '    "rdm@rdm-project.org"$\r$\n'
   FileWrite $R1 '  ]$\r$\n'
   FileWrite $R1 '}$\r$\n'
   FileClose $R1
 
-  ; Register native messaging manifests for Chrome, Edge, and Firefox
+  ; Register native messaging manifests for Chrome, Edge, Brave, and Firefox
   WriteRegStr HKLM "Software\Google\Chrome\NativeMessagingHosts\${NATIVE_HOST_NAME}" "" "$INSTDIR\manifests\chrome_${NATIVE_HOST_NAME}.json"
   WriteRegStr HKLM "Software\Microsoft\Edge\NativeMessagingHosts\${NATIVE_HOST_NAME}" "" "$INSTDIR\manifests\edge_${NATIVE_HOST_NAME}.json"
+  WriteRegStr HKLM "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\${NATIVE_HOST_NAME}" "" "$INSTDIR\manifests\brave_${NATIVE_HOST_NAME}.json"
   WriteRegStr HKLM "Software\Mozilla\NativeMessagingHosts\${NATIVE_HOST_NAME}" "" "$INSTDIR\manifests\firefox_${NATIVE_HOST_NAME}.json"
 SectionEnd
 
@@ -110,9 +112,9 @@ Section "Start RDM Automatically with Windows" SecAutostart
 SectionEnd
 
 !insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "Installs the RDM native desktop application, download engine, and Qt 6 runtime libraries."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecCore} "Installs the RDM native desktop application, download engine, bundled browser extensions, and Qt 6 runtime libraries."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecDesktop} "Creates a Desktop shortcut for RDM — Rapid Download Manager."
-  !insertmacro MUI_DESCRIPTION_TEXT ${SecBrowser} "Registers the native messaging host for Chrome, Microsoft Edge, and Firefox extensions."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecBrowser} "Registers the native messaging host for Google Chrome, Microsoft Edge, Brave, and Mozilla Firefox extensions."
   !insertmacro MUI_DESCRIPTION_TEXT ${SecAutostart} "Starts RDM minimized in the system tray when signing in to Windows."
 !insertmacro MUI_FUNCTION_DESCRIPTION_END
 
@@ -120,6 +122,7 @@ Section "Uninstall"
   DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "RDM"
   DeleteRegKey HKLM "Software\Google\Chrome\NativeMessagingHosts\${NATIVE_HOST_NAME}"
   DeleteRegKey HKLM "Software\Microsoft\Edge\NativeMessagingHosts\${NATIVE_HOST_NAME}"
+  DeleteRegKey HKLM "Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\${NATIVE_HOST_NAME}"
   DeleteRegKey HKLM "Software\Mozilla\NativeMessagingHosts\${NATIVE_HOST_NAME}"
   DeleteRegKey HKLM "${PRODUCT_UNINST_KEY}"
   DeleteRegKey HKLM "Software\${PRODUCT_SHORT_NAME}"
