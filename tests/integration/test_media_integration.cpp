@@ -68,10 +68,12 @@ TEST(MediaIntegrationTest, InspectsAndDownloadsAuthorizedHlsPlaylist) {
     ASSERT_TRUE(dl_res.HasValue()) << dl_res.GetError().message;
     EXPECT_EQ(dl_res.Value(), seg1.size() + seg2.size());
 
-    std::ifstream in(out_file, std::ios::binary);
-    std::ostringstream oss;
-    oss << in.rdbuf();
-    EXPECT_EQ(oss.str(), seg1 + seg2);
+    {
+        std::ifstream in(out_file, std::ios::binary);
+        std::ostringstream oss;
+        oss << in.rdbuf();
+        EXPECT_EQ(oss.str(), seg1 + seg2);
+    }
 
     std::filesystem::remove_all(dir, ec);
 }

@@ -134,28 +134,32 @@ TEST_F(BrowserIpcTest, NativeManifestInstallerGeneratesValidChromeAndFirefoxMani
     EXPECT_TRUE(chrome_res.Value().installed);
     EXPECT_TRUE(InspectNativeHostManifest(BrowserType::Chrome, manifest_root).installed);
 
-    std::ifstream chrome_in(chrome_res.Value().manifest_path);
-    std::string chrome_raw((std::istreambuf_iterator<char>(chrome_in)),
-                           std::istreambuf_iterator<char>());
-    auto chrome_json = JsonValue::Parse(chrome_raw);
-    ASSERT_TRUE(chrome_json.HasValue());
-    EXPECT_EQ(chrome_json.Value().Find("name")->AsString(), kNativeHostName);
-    EXPECT_EQ(chrome_json.Value().Find("type")->AsString(), "stdio");
-    EXPECT_EQ(chrome_json.Value().Find("path")->AsString(), host_bin.string());
-    ASSERT_TRUE(chrome_json.Value().Find("allowed_origins")->IsArray());
-    EXPECT_EQ(chrome_json.Value().Find("allowed_origins")->AsArray()[0].AsString(),
-              "chrome-extension://abcdefghijklmnopabcdefghijklmnop/");
+    {
+        std::ifstream chrome_in(chrome_res.Value().manifest_path);
+        std::string chrome_raw((std::istreambuf_iterator<char>(chrome_in)),
+                               std::istreambuf_iterator<char>());
+        auto chrome_json = JsonValue::Parse(chrome_raw);
+        ASSERT_TRUE(chrome_json.HasValue());
+        EXPECT_EQ(chrome_json.Value().Find("name")->AsString(), kNativeHostName);
+        EXPECT_EQ(chrome_json.Value().Find("type")->AsString(), "stdio");
+        EXPECT_EQ(chrome_json.Value().Find("path")->AsString(), host_bin.string());
+        ASSERT_TRUE(chrome_json.Value().Find("allowed_origins")->IsArray());
+        EXPECT_EQ(chrome_json.Value().Find("allowed_origins")->AsArray()[0].AsString(),
+                  "chrome-extension://abcdefghijklmnopabcdefghijklmnop/");
+    }
 
     auto firefox_res = InstallNativeHostManifest(BrowserType::Firefox, host_bin, {}, manifest_root);
     ASSERT_TRUE(firefox_res.HasValue()) << firefox_res.GetError().message;
-    std::ifstream ff_in(firefox_res.Value().manifest_path);
-    std::string ff_raw((std::istreambuf_iterator<char>(ff_in)),
-                       std::istreambuf_iterator<char>());
-    auto ff_json = JsonValue::Parse(ff_raw);
-    ASSERT_TRUE(ff_json.HasValue());
-    ASSERT_TRUE(ff_json.Value().Find("allowed_extensions")->IsArray());
-    EXPECT_EQ(ff_json.Value().Find("allowed_extensions")->AsArray()[0].AsString(),
-              "rdm@rdm-project.org");
+    {
+        std::ifstream ff_in(firefox_res.Value().manifest_path);
+        std::string ff_raw((std::istreambuf_iterator<char>(ff_in)),
+                           std::istreambuf_iterator<char>());
+        auto ff_json = JsonValue::Parse(ff_raw);
+        ASSERT_TRUE(ff_json.HasValue());
+        ASSERT_TRUE(ff_json.Value().Find("allowed_extensions")->IsArray());
+        EXPECT_EQ(ff_json.Value().Find("allowed_extensions")->AsArray()[0].AsString(),
+                  "rdm@rdm-project.org");
+    }
 
     ASSERT_TRUE(RemoveNativeHostManifest(BrowserType::Chrome, manifest_root).HasValue());
     EXPECT_FALSE(InspectNativeHostManifest(BrowserType::Chrome, manifest_root).installed);

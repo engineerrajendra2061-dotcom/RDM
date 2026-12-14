@@ -158,11 +158,25 @@ try {
         Invoke-Checked -Exe $WinDeployQt.Source -Arguments @(
             "--release",
             "--no-translations",
-            "--compiler-runtime",
+            "--no-compiler-runtime",
             (Join-Path $StageDir "rdm.exe")
         )
     } else {
         throw "windeployqt.exe not found in PATH or QtPrefix; cannot produce standalone Windows installer."
+    }
+
+    # Bundle MSVC C++ runtime DLLs directly for standalone end-user execution
+    foreach ($RuntimeDll in @(
+        "vcruntime140.dll",
+        "vcruntime140_1.dll",
+        "msvcp140.dll",
+        "msvcp140_1.dll",
+        "msvcp140_2.dll"
+    )) {
+        $SysDll = Join-Path "C:\Windows\System32" $RuntimeDll
+        if (Test-Path $SysDll) {
+            Copy-Item -Path $SysDll -Destination $StageDir -Force
+        }
     }
 
     # Copy browser extensions and license
