@@ -9,6 +9,10 @@ function(rdm_apply_compiler_options target_name)
     )
 
     if(MSVC)
+        target_compile_definitions(${target_name} PRIVATE
+            NOMINMAX
+            _CRT_SECURE_NO_WARNINGS
+        )
         target_compile_options(${target_name} PRIVATE
             /W4
             /permissive-

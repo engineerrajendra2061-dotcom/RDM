@@ -20,6 +20,10 @@ include(GNUInstallDirs)
 include(CompilerOptions)
 include(Sanitizers)
 
+if(WIN32)
+    add_compile_definitions(NOMINMAX _CRT_SECURE_NO_WARNINGS)
+endif()
+
 if(RDM_ENABLE_CLANG_TIDY)
     find_program(RDM_CLANG_TIDY_EXE NAMES clang-tidy)
     if(RDM_CLANG_TIDY_EXE)
